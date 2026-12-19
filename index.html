@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulasi IPK UT</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6fb;
+      color: #1f2937;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; color: #1e3a8a; }
+    .sub { margin: 0 0 24px; color: #6b7280; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    .card h2 { margin: 0 0 14px; font-size: 1.1rem; }
+
+    /* Form input */
+    .form-grid {
+      display: grid;
+      grid-template-columns: minmax(140px, auto) 1fr 2fr 80px 90px;
+      gap: 10px;
+      align-items: end;
+    }
+    label { display: block; font-size: .8rem; color: #4b5563; margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: .95rem;
+      background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
+    .actions { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      font-size: .95rem;
+      cursor: pointer;
+    }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-light { background: #e5e7eb; color: #111827; }
+    .btn-light:hover { background: #d1d5db; }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+    .btn-danger:hover { background: #fecaca; }
+    .msg { color: #b91c1c; font-size: .9rem; margin-top: 8px; min-height: 1.2em; }
+
+    /* Ringkasan IPK */
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .stat {
+      background: #eff6ff;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat .label { font-size: .85rem; color: #4b5563; }
+    .stat .value { font-size: 1.8rem; font-weight: 700; color: #1e3a8a; }
+    .stat.ipk { background: #1e3a8a; }
+    .stat.ipk .label { color: #c7d2fe; }
+    .stat.ipk .value { color: #fff; }
+
+    /* Tabel per semester */
+    .sem-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+    .sem-head h3 { margin: 0; font-size: 1rem; color: #1e3a8a; }
+    .sem-head .ips { font-size: .9rem; color: #4b5563; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #e5e7eb; text-align: center; }
+    th { background: #f9fafb; font-weight: 600; color: #374151; }
+    td.left, th.left { text-align: left; }
+    tfoot td { font-weight: 700; background: #f9fafb; }
+    td select { padding: 5px; width: 70px; }
+    .del {
+      background: none;
+      color: #9ca3af;
+      padding: 4px 8px;
+      font-size: 1rem;
+    }
+    .del:hover { color: #dc2626; }
+    .badge { padding: 2px 8px; border-radius: 99px; font-size: .75rem; font-weight: 600; }
+    .LL { background: #dcfce7; color: #166534; }
+    .BL { background: #fee2e2; color: #991b1b; }
+    .empty { text-align: center; color: #9ca3af; padding: 30px 0; }
+    footer { text-align: center; color: #9ca3af; font-size: .8rem; margin-top: 30px; }
+
+    @media (max-width: 700px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .form-grid .full { grid-column: 1 / -1; }
+      .summary { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Simulasi IPK UT</h1>
+    <p class="sub">Masukkan mata kuliah dan nilainya. IPK akan dihitung otomatis.</p>
+
+    <!-- FORM INPUT -->
+    <div class="card">
+      <h2>Tambah Mata Kuliah</h2>
+      <form id="form">
+        <div class="form-grid">
+          <div>
+            <label for="semester">Semester</label>
+            <select id="semester"></select>
+          </div>
+          <div>
+            <label for="kode">Kode MK</label>
+            <input id="kode" placeholder="EMBS4101" autocomplete="off">
+          </div>
+          <div class="full">
+            <label for="nama">Nama Mata Kuliah</label>
+            <input id="nama" placeholder="Manajemen" autocomplete="off">
+          </div>
+          <div>
+            <label for="sks">SKS</label>
+            <input id="sks" type="number" min="1" max="12" placeholder="3">
+          </div>
+          <div>
+            <label for="nilai">Nilai</label>
+            <select id="nilai"></select>
+          </div>
+        </div>
+        <div class="msg" id="msg"></div>
+        <div class="actions">
+          <button type="submit" class="btn-primary">+ Tambah</button>
+          <button type="button" class="btn-light" id="btnExport">Unduh Data (CSV)</button>
+          <button type="button" class="btn-danger" id="btnReset">Hapus Semua</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- RINGKASAN -->
+    <div class="card">
+      <h2>Ringkasan</h2>
+      <div class="summary">
+        <div class="stat"><div class="label">Total SKS</div><div class="value" id="totalSks">0</div></div>
+        <div class="stat"><div class="label">Total Mutu</div><div class="value" id="totalMutu">0</div></div>
+        <div class="stat ipk"><div class="label">IPK</div><div class="value" id="ipk">0.00</div></div>
+      </div>
+    </div>
+
+    <!-- DAFTAR PER SEMESTER -->
+    <div id="daftar"></div>
+
+    <footer>Rumus mengikuti file Excel Simulasi IPK UT</footer>
+  </div>
+
+  <script>
+    // ===== 1. ATURAN NILAI (sama dengan rumus Excel) =====
+    // Kolom "Angka": =IF(F5="A",4,IF(F5="A-",3.5, ...))
+    const ANGKA = { "A": 4, "A-": 3.5, "B": 3, "B-": 2.5, "C": 2, "C-": 1.5, "D": 1, "E": 0 };
+    const LULUS = ["A", "A-", "B", "B-", "C", "C-", "D"];
+    const JUMLAH_SEMESTER = 8;
+
+    function hitungAngka(nilai) {
+      return ANGKA[nilai] ?? 0;
+    }
+
+    // Kolom "EXT" (SKS yang dihitung): =IF(OR(F="A",...,F="D"),D,0)
+    function sksDihitung(mk) {
+      return LULUS.includes(mk.nilai) ? mk.sks : 0;
+    }
+
+    // Kolom "Mutu": =D*G  (SKS x Angka)
+    function hitungMutu(mk) {
+      return mk.sks * hitungAngka(mk.nilai);
+    }
+
+    // Kolom "Kel": LL untuk A s.d. D, BL untuk E, "-" kalau kosong
+    function keterangan(nilai) {
+      if (LULUS.includes(nilai)) return "LL";
+      if (nilai === "E") return "BL";
+      return "-";
+    }
+
+    // ===== 2. PENYIMPANAN DATA =====
+    // Data disimpan di browser (localStorage), jadi tidak hilang saat halaman ditutup.
+    const KUNCI = "simulasi-ipk-ut";
+    let daftarMK = [];
+
+    function muatData() {
+      try {
+        daftarMK = JSON.parse(localStorage.getItem(KUNCI)) || [];
+      } catch (e) {
+        daftarMK = [];
+      }
+    }
+
+    function simpanData() {
+      try {
+        localStorage.setItem(KUNCI, JSON.stringify(daftarMK));
+      } catch (e) { /* abaikan jika browser menolak */ }
+    }
+
+    // ===== 3. ISI PILIHAN DROPDOWN =====
+    const elSemester = document.getElementById("semester");
+    const elNilai = document.getElementById("nilai");
+
+    for (let i = 1; i <= JUMLAH_SEMESTER; i++) {
+      elSemester.innerHTML += `<option value="${i}">Semester ${i}</option>`;
+    }
+
+    function opsiNilai(terpilih) {
+      let html = `<option value="">-</option>`;
+      for (const n of Object.keys(ANGKA)) {
+        html += `<option value="${n}" ${n === terpilih ? "selected" : ""}>${n}</option>`;
+      }
+      return html;
+    }
+    elNilai.innerHTML = opsiNilai("");
+
+    // ===== 4. TAMBAH MATA KULIAH =====
+    document.getElementById("form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const msg = document.getElementById("msg");
+      const kode = document.getElementById("kode").value.trim().toUpperCase();
+      const nama = document.getElementById("nama").value.trim();
+      const sks = parseInt(document.getElementById("sks").value, 10);
+
+      if (!kode || !nama || !sks || sks < 1) {
+        msg.textContent = "Kode, nama mata kuliah, dan SKS wajib diisi.";
+        return;
+      }
+      msg.textContent = "";
+
+      daftarMK.push({
+        id: Date.now(),
+        semester: parseInt(elSemester.value, 10),
+        kode: kode,
+        nama: nama,
+        sks: sks,
+        nilai: elNilai.value
+      });
+      simpanData();
+      tampilkan();
+
+      // kosongkan form, semester tetap
+      document.getElementById("kode").value = "";
+      document.getElementById("nama").value = "";
+      document.getElementById("sks").value = "";
+      elNilai.value = "";
+      document.getElementById("kode").focus();
+    });
+
+    // ===== 5. UBAH NILAI & HAPUS =====
+    function ubahNilai(id, nilaiBaru) {
+      const mk = daftarMK.find(m => m.id === id);
+      if (mk) { mk.nilai = nilaiBaru; simpanData(); tampilkan(); }
+    }
+
+    function hapusMK(id) {
+      daftarMK = daftarMK.filter(m => m.id !== id);
+      simpanData();
+      tampilkan();
+    }
+
+    document.getElementById("btnReset").addEventListener("click", function () {
+      if (confirm("Hapus semua mata kuliah?")) {
+        daftarMK = [];
+        simpanData();
+        tampilkan();
+      }
+    });
+
+    // ===== 6. UNDUH CSV (bisa dibuka di Excel) =====
+    document.getElementById("btnExport").addEventListener("click", function () {
+      const baris = [["Semester", "Kode", "Nama Mata Kuliah", "SKS", "Nilai", "Angka", "Mutu", "Kel"]];
+      daftarMK.forEach(mk => baris.push([
+        mk.semester, mk.kode, `"${mk.nama.replace(/"/g, '""')}"`, mk.sks,
+        mk.nilai || "-", hitungAngka(mk.nilai), hitungMutu(mk), keterangan(mk.nilai)
+      ]));
+      const blob = new Blob([baris.map(b => b.join(";")).join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "simulasi-ipk.csv";
+      a.click();
+    });
+
+    // ===== 7. TAMPILKAN TABEL & HITUNG IPK =====
+    function escapeHTML(teks) {
+      const div = document.createElement("div");
+      div.textContent = teks;
+      return div.innerHTML;
+    }
+
+    function format(angka) {
+      return Number.isInteger(angka) ? angka : angka.toFixed(1);
+    }
+
+    function tampilkan() {
+      const daftar = document.getElementById("daftar");
+      let totalSks = 0, totalMutu = 0;
+      let html = "";
+
+      for (let s = 1; s <= JUMLAH_SEMESTER; s++) {
+        const mkSemester = daftarMK.filter(m => m.semester === s);
+        if (mkSemester.length === 0) continue;
+
+        let sksSem = 0, mutuSem = 0, rows = "";
+        mkSemester.forEach((mk, i) => {
+          const ext = sksDihitung(mk);
+          const mutu = hitungMutu(mk);
+          const kel = keterangan(mk.nilai);
+          sksSem += ext;
+          mutuSem += mutu;
+          rows += `
+            <tr>
+              <td>${i + 1}</td>
+              <td>${escapeHTML(mk.kode)}</td>
+              <td class="left">${escapeHTML(mk.nama)}</td>
+              <td>${mk.sks}</td>
+              <td><select onchange="ubahNilai(${mk.id}, this.value)">${opsiNilai(mk.nilai)}</select></td>
+              <td>${hitungAngka(mk.nilai)}</td>
+              <td>${format(mutu)}</td>
+              <td>${kel === "-" ? "-" : `<span class="badge ${kel}">${kel}</span>`}</td>
+              <td><button class="del" title="Hapus" onclick="hapusMK(${mk.id})">✕</button></td>
+            </tr>`;
+        });
+
+        totalSks += sksSem;
+        totalMutu += mutuSem;
+        const ips = sksSem > 0 ? (mutuSem / sksSem).toFixed(2) : "-";
+
+        html += `
+          <div class="card">
+            <div class="sem-head">
+              <h3>Semester ${s}</h3>
+              <span class="ips">IPS: <b>${ips}</b></span>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No</th><th>Kode</th><th class="left">Nama Mata Kuliah</th>
+                    <th>SKS</th><th>Nilai</th><th>Angka</th><th>Mutu</th><th>Kel</th><th></th>
+                  </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3" class="left">Jumlah (SKS dihitung)</td>
+                    <td>${sksSem}</td><td colspan="2"></td><td>${format(mutuSem)}</td><td colspan="2"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>`;
+      }
+
+      daftar.innerHTML = html || `<div class="card empty">Belum ada mata kuliah. Tambahkan lewat form di atas.</div>`;
+
+      // IPK = Total Mutu / Total SKS
+      document.getElementById("totalSks").textContent = totalSks;
+      document.getElementById("totalMutu").textContent = format(totalMutu);
+      document.getElementById("ipk").textContent = totalSks > 0 ? (totalMutu / totalSks).toFixed(2) : "0.00";
+    }
+
+    // Jalankan saat halaman dibuka
+    muatData();
+    tampilkan();
+  </script>
+</body>
+</html>
