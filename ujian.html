@@ -169,7 +169,10 @@
         <div class="card">
           <div class="ujian-head">
             <div><b>${esc(ujian.course.kode)}</b> ${esc(ujian.course.nama)}</div>
-            <div class="muted">Terjawab ${dijawab} / ${total}</div>
+            <div class="row">
+              <span class="muted">Terjawab ${dijawab} / ${total}</span>
+              <button class="btn-danger btn-sm" onclick="batalUjian()">✕ Batalkan Ujian</button>
+            </div>
           </div>
           <div class="progress"><div style="width:${dijawab / total * 100}%"></div></div>
           <div class="nomor-soal">Soal ${ujian.idx + 1} dari ${total}</div>
@@ -206,6 +209,18 @@
       simpanUjian(); tampilkanSoal();
     }
     function lompat(i) { ujian.idx = i; simpanUjian(); tampilkanSoal(); }
+
+    // Batalkan ujian: tidak dinilai, tidak masuk riwayat, kembali ke beranda
+    function batalUjian() {
+      const dijawab = Object.keys(ujian.answers).length;
+      const pesan = "Batalkan ujian ini?\n\n" +
+        (dijawab ? `${dijawab} jawaban yang sudah diisi akan hilang. ` : "") +
+        "Ujian tidak akan dinilai dan tidak masuk riwayat.";
+      if (!confirm(pesan)) return;
+      hapusSimpanan();
+      ujian = null;
+      beranda();
+    }
 
     // ===== 5. SELESAI & HASIL =====
     async function selesaiUjian() {
