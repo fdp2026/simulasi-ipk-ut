@@ -86,6 +86,16 @@
     let hasilImport = null;   // hasil baca PDF
     let tabAktif = "mk";
 
+    // Kelompokkan soal yang isinya sama. Hasil: { grup: [[i, j, ...], ...], dari: {i: [i, j, ...]} }
+    function kelompokKembar(list) {
+      const peta = {};
+      list.forEach((q, i) => { const k = PdfSoal.sidikSoal(q); (peta[k] = peta[k] || []).push(i); });
+      const dari = {};
+      const grup = Object.values(peta).filter(g => g.length > 1);
+      grup.forEach(g => g.forEach(i => { dari[i] = g; }));
+      return { grup, dari };
+    }
+
     const kunciDari = (q) => {
       const k = q.question_keys;
       return (Array.isArray(k) ? (k[0] && k[0].jawaban) : (k && k.jawaban)) || "";
@@ -257,15 +267,35 @@
         $("daftarSoal").innerHTML = `<div class="card muted">${daftarSoal.length ? "Tidak ada soal yang cocok." : "Belum ada soal. Tambah manual atau lewat tab Import PDF."}</div>`;
         return;
       }
-      $("daftarSoal").innerHTML = `<div class="card">${tampil.map(({ q, i }, n) => {
+
+      // Peringatan soal kembar & daftar soal bergambar (dihitung dari seluruh bank soal)
+      const kmb = kelompokKembar(daftarSoal);
+      const link = i => `<a href="#bank-${i}">no. ${i + 1}</a>`;
+      const bergambar = daftarSoal.map((q, i) => q.gambar_url ? i : -1).filter(i => i >= 0);
+      let peringatan = "";
+      if (kmb.grup.length) {
+        const kelebihan = kmb.grup.reduce((t, g) => t + g.length - 1, 0);
+        peringatan += `<div class="pesan error" style="display:block">
+          <b>⚠ Ada ${kmb.grup.length} kelompok soal kembar</b> (${kelebihan} soal berlebih). Hapus salah satunya supaya tidak muncul dobel saat ujian:
+          <ul style="margin:6px 0 0;padding-left:20px">${kmb.grup.map(g =>
+            `<li>${g.map(link).join(" = ")}${g.length > 2 ? ` <b>(${g.length}×)</b>` : ""}</li>`).join("")}</ul></div>`;
+      }
+      if (bergambar.length) {
+        peringatan += `<div class="pesan info" style="display:block">
+          <b>🖼 ${bergambar.length} soal bergambar/tabel:</b> ${bergambar.map(link).join(", ")}</div>`;
+      }
+
+      $("daftarSoal").innerHTML = `<div class="card">${peringatan}${tampil.map(({ q, i }) => {
         const kunci = kunciDari(q);
         const opsi = opsiSoal(q);
-        return `<div class="soal-item ${kunci ? "" : "bermasalah"}">
+        const kembar = kmb.dari[i] ? kmb.dari[i].filter(j => j !== i) : [];
+        return `<div class="soal-item ${kunci && !kembar.length ? "" : "bermasalah"}" id="bank-${i}">
           <div class="row">
-            <b>${n + 1}.</b>
+            <b>${i + 1}.</b>
             <span class="badge b-${q.tipe}">${q.tipe === "pg" ? "Pilihan ganda" : "3 pernyataan"}</span>
             ${kunci ? `<span class="badge b-user">Kunci: ${kunci}</span>` : `<span class="badge b-warn">Belum ada kunci</span>`}
-            ${q.gambar_url ? `<span class="badge b-admin">Ada gambar</span>` : ""}
+            ${q.gambar_url ? `<span class="badge b-admin">🖼 Bergambar</span>` : ""}
+            ${kembar.length ? `<span class="badge b-warn">Kembar dengan ${kembar.map(link).join(", ")}</span>` : ""}
             <div class="spacer"></div>
             <button class="btn-light btn-sm" onclick="bukaModal(${i})">Edit</button>
             <button class="btn-danger btn-sm" onclick="hapusSoal(${i})">Hapus</button>
@@ -375,8 +405,9 @@
       $("isiTab").innerHTML = `
         <div class="card">
           <h2>Import Soal dari PDF</h2>
-          <p class="muted">Format yang dikenali: nomor soal <code>1.</code>, pilihan <code>A.</code> sampai <code>E.</code>,
-            pernyataan <code>1)</code> <code>2)</code> <code>3)</code>, dan baris <code>Jawaban: B</code>.
+          <p class="muted">Format yang dikenali: nomor soal <code>1.</code> atau <code>Soal 01</code>, pilihan <code>A.</code> sampai <code>E.</code>,
+            pernyataan <code>1)</code> <code>2)</code> <code>3)</code>, dan baris <code>Jawaban: B</code> / <code>jawaban : B</code>.
+            Gambar dan tabel di dalam soal ikut diambil otomatis.
             PDF harus berisi teks (bukan hasil scan/foto).</p>
           <input type="file" id="filePdf" accept="application/pdf">
           <div id="pesanImport" class="pesan"></div>
@@ -394,9 +425,29 @@
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
         const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
         const lines = await PdfSoal.extractLines(pdf);
+        tampilkanPesan($("pesanImport"), "Mencari gambar dan tabel...", "info");
+        let visuals = [];
+        try { visuals = await PdfSoal.extractVisuals(pdf, pdfjsLib); } catch (e) { console.warn("Gagal membaca gambar:", e); }
+        PdfSoal.tandaiBarisTabel(lines, visuals);
         const hasil = PdfSoal.parseSoal(lines);
+        PdfSoal.pasangVisual(hasil.soal, visuals);
+        const bergambar = hasil.soal.filter(s => s.visual);
+        for (let i = 0; i < bergambar.length; i++) {
+          tampilkanPesan($("pesanImport"), `Memotong gambar/tabel ${i + 1} dari ${bergambar.length}...`, "info");
+          try {
+            const s = bergambar[i];
+            s.gambarBlob = await PdfSoal.potongVisual(pdf, s.visual);
+            s.gambarPreview = URL.createObjectURL(s.gambarBlob);
+          } catch (e) { console.warn("Gagal memotong gambar:", e); }
+        }
         if (!hasil.soal.length) {
-          tampilkanPesan($("pesanImport"), "Tidak ada soal yang terbaca. Pastikan PDF berisi teks dan formatnya sesuai.");
+          tampilkanPesan($("pesanImport"), lines.length
+            ? "Tidak ada soal yang terbaca. Formatnya belum dikenali. Di bawah ini teks yang terbaca dari PDF (kirim ke pembuat website untuk disesuaikan)."
+            : "Tidak ada teks di PDF ini. Kemungkinan PDF hasil scan/foto, sehingga tidak bisa dibaca otomatis.");
+          if (lines.length) {
+            $("hasilImport").innerHTML = `<div class="card"><h2>Teks yang terbaca (30 baris pertama)</h2>
+              <pre style="white-space:pre-wrap;font-size:.85rem;background:#f9fafb;padding:12px;border-radius:8px;margin:0">${esc(lines.slice(0, 30).map(l => l.text).join("\n"))}</pre></div>`;
+          }
           return;
         }
         hasil.soal.forEach(s => { s.sidik = PdfSoal.sidikSoal(s); });
@@ -436,6 +487,7 @@
             <span id="ringkasImport" class="muted"></span>
           </div>
           <p class="muted">Centang soal yang akan disimpan. Soal bermasalah tidak dicentang otomatis; perbaiki nanti lewat tab Bank Soal atau tambah manual.</p>
+          <div id="peringatanImport"></div>
           <div id="listImport"></div>
           <div class="row" style="margin-top:12px">
             <div class="spacer"></div>
@@ -449,20 +501,24 @@
     async function gantiMKImport() {
       const id = $("impMK").value;
       $("impBaru").style.display = id === "baru" ? "grid" : "none";
-      hasilImport.sidikLama = new Set();
+      hasilImport.sidikLama = new Map(); // sidik -> nomor di Bank Soal
       if (id !== "baru") {
-        const { data } = await sb.from("questions").select("soal, pernyataan, opsi").eq("course_id", id).range(0, 4999);
-        (data || []).forEach(q => hasilImport.sidikLama.add(PdfSoal.sidikSoal(q)));
+        const { data } = await sb.from("questions").select("soal, pernyataan, opsi").eq("course_id", id).order("created_at").range(0, 4999);
+        (data || []).forEach((q, n) => { const k = PdfSoal.sidikSoal(q); if (!hasilImport.sidikLama.has(k)) hasilImport.sidikLama.set(k, n + 1); });
       }
       tandaiImport();
     }
 
     function tandaiImport() {
       const lewati = $("impLewati").checked;
-      const dilihat = new Set();
-      hasilImport.soal.forEach(s => {
-        s.kembar = hasilImport.sidikLama.has(s.sidik) ? "sudah ada di bank soal" : (dilihat.has(s.sidik) ? "dobel di PDF" : "");
-        dilihat.add(s.sidik);
+      const list = hasilImport.soal;
+      const kmb = kelompokKembar(list);
+      hasilImport.kembar = kmb;
+      list.forEach((s, i) => {
+        const g = kmb.dari[i] || [i];
+        s.grupKembar = g;
+        s.noBank = hasilImport.sidikLama.get(s.sidik) || null;
+        s.kembar = s.noBank ? `sudah ada di Bank Soal no. ${s.noBank}` : (g[0] !== i ? `sama dengan No. ${list[g[0]].no}` : "");
         s.pilih = !s.masalah.length && !(lewati && s.kembar);
       });
       renderListImport();
@@ -472,16 +528,22 @@
       const s = hasilImport.soal;
       $("listImport").innerHTML = s.map((q, i) => {
         const opsi = opsiSoal(q);
-        return `<div class="soal-item ${q.masalah.length ? "bermasalah" : ""}" style="${q.pilih ? "" : "opacity:.6"}">
+        const linkNo = j => `<a href="#imp-${j}">No. ${s[j].no}</a>`;
+        const lain = q.grupKembar.filter(j => j !== i);
+        return `<div class="soal-item ${q.masalah.length ? "bermasalah" : ""}" id="imp-${i}" style="${q.pilih ? "" : "opacity:.6"}">
           <div class="row">
             <input type="checkbox" style="width:auto" ${q.pilih ? "checked" : ""} onchange="hasilImport.soal[${i}].pilih=this.checked; renderListImport()">
             <b>No. ${q.no}</b>
             <span class="badge b-${q.tipe}">${q.tipe === "pg" ? "Pilihan ganda" : "3 pernyataan"}</span>
             ${q.jawaban ? `<span class="badge b-user">Kunci: ${q.jawaban}</span>` : ""}
-            ${q.kembar ? `<span class="badge b-admin">Kembar: ${q.kembar}</span>` : ""}
+            ${lain.length ? `<span class="badge b-warn">Kembar dengan ${lain.map(linkNo).join(", ")}${q.grupKembar.length > 2 ? ` (${q.grupKembar.length}×)` : ""}</span>` : ""}
+            ${q.noBank ? `<span class="badge b-warn">Sudah ada di Bank Soal no. ${q.noBank}</span>` : ""}
+            ${q.gambarBlob ? `<span class="badge b-admin">🖼 ${q.visual.jenis === "tabel" ? "Tabel" : "Gambar"} dari PDF</span>` : ""}
             ${q.masalah.map(m => `<span class="badge b-warn">${esc(m)}</span>`).join("")}
           </div>
           <div style="margin-top:6px;white-space:pre-wrap">${esc(q.soal)}</div>
+          ${q.gambarBlob ? `<div style="margin-top:6px"><img src="${q.gambarPreview}" class="gambar-soal" style="max-height:180px;margin-bottom:4px"><br>
+            <button class="btn-danger btn-sm" onclick="hasilImport.soal[${i}].gambarBlob=null; renderListImport()">Buang gambar ini</button></div>` : ""}
           ${q.tipe === "pernyataan" ? `<ol class="daftar-pernyataan" style="margin-top:6px">${q.pernyataan.map(p => `<li>${esc(p)}</li>`).join("")}</ol>` : ""}
           <div class="opsi-ringkas">${q.tipe === "pg" ? Object.keys(opsi).map(k =>
             `<div class="${k === q.jawaban ? "benar" : ""}">${k}. ${esc(opsi[k])}${k === q.jawaban ? " ✓" : ""}</div>`).join("") : ""}</div>
@@ -490,7 +552,30 @@
       const dipilih = s.filter(q => q.pilih).length;
       const kembar = s.filter(q => q.kembar).length;
       const masalah = s.filter(q => q.masalah.length).length;
-      $("ringkasImport").textContent = `${s.length} terbaca · ${kembar} kembar · ${masalah} bermasalah · ${dipilih} dipilih`;
+      const gambar = s.filter(q => q.gambarBlob).length;
+      $("ringkasImport").textContent = `${s.length} terbaca · ${gambar} bergambar · ${kembar} kembar · ${masalah} bermasalah · ${dipilih} dipilih`;
+
+      // Kotak peringatan di atas daftar
+      const lk = j => `<a href="#imp-${j}">No. ${s[j].no}</a>`;
+      const grup = hasilImport.kembar.grup;
+      const diBank = s.map((q, j) => q.noBank ? j : -1).filter(j => j >= 0);
+      const bergambar = s.map((q, j) => q.gambarBlob ? j : -1).filter(j => j >= 0);
+      let html = "";
+      if (grup.length) {
+        html += `<div class="pesan error" style="display:block"><b>⚠ ${grup.length} kelompok soal kembar di PDF ini</b>
+          (yang pertama disimpan, sisanya dilewati jika kotak "Lewati soal kembar" dicentang):
+          <ul style="margin:6px 0 0;padding-left:20px;max-height:180px;overflow-y:auto">${grup.map(g =>
+            `<li>${g.map(lk).join(" = ")}${g.length > 2 ? ` <b>(${g.length}×)</b>` : ""}</li>`).join("")}</ul></div>`;
+      }
+      if (diBank.length) {
+        html += `<div class="pesan error" style="display:block"><b>⚠ ${diBank.length} soal sudah ada di Bank Soal:</b>
+          ${diBank.map(j => `${lk(j)} (= bank no. ${s[j].noBank})`).join(", ")}</div>`;
+      }
+      if (bergambar.length) {
+        html += `<div class="pesan info" style="display:block"><b>🖼 ${bergambar.length} soal bergambar/tabel:</b>
+          ${bergambar.map(j => `${lk(j)} (${s[j].visual.jenis})`).join(", ")}</div>`;
+      }
+      $("peringatanImport").innerHTML = html;
       $("btnImport").textContent = `Simpan ${dipilih} Soal`;
       $("btnImport").disabled = dipilih === 0;
     }
@@ -515,12 +600,22 @@
         const baris = pilih.map(q => ({
           id: buatId(), course_id: courseId, tipe: q.tipe, soal: q.soal,
           pernyataan: q.tipe === "pernyataan" ? q.pernyataan : [],
-          opsi: q.tipe === "pg" ? q.opsi : {}, _kunci: q.jawaban
+          opsi: q.tipe === "pg" ? q.opsi : {}, gambar_url: null, _kunci: q.jawaban, _blob: q.gambarBlob || null
         }));
+        // Unggah gambar/tabel hasil potongan PDF
+        const adaGambar = baris.filter(b => b._blob);
+        for (let i = 0; i < adaGambar.length; i++) {
+          tampilkanPesan(pesan, `Mengunggah gambar ${i + 1} dari ${adaGambar.length}...`, "info");
+          const b = adaGambar[i];
+          const path = `${courseId}/${b.id}.png`;
+          const up = await sb.storage.from("soal-gambar").upload(path, b._blob, { upsert: true, contentType: "image/png" });
+          if (up.error) throw new Error("Gagal mengunggah gambar: " + up.error.message);
+          b.gambar_url = sb.storage.from("soal-gambar").getPublicUrl(path).data.publicUrl;
+        }
         for (let i = 0; i < baris.length; i += 100) {
           tampilkanPesan(pesan, `Menyimpan ${Math.min(i + 100, baris.length)} dari ${baris.length} soal...`, "info");
           const potong = baris.slice(i, i + 100);
-          const r1 = await sb.from("questions").insert(potong.map(({ _kunci, ...b }) => b));
+          const r1 = await sb.from("questions").insert(potong.map(({ _kunci, _blob, ...b }) => b));
           if (r1.error) throw r1.error;
           const kunci = potong.filter(b => /^[A-E]$/.test(b._kunci)).map(b => ({ question_id: b.id, jawaban: b._kunci }));
           if (kunci.length) {
