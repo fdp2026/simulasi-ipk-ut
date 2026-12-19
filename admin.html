@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Admin - Simulasi Ujian UT By FDP</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="index.html">Simulasi IPK</a>
+      <a href="nilai.html">Simulasi Nilai</a>
+      <a href="ujian.html" class="active">Simulasi Ujian</a>
+    </nav>
+
+    <h1>Panel Admin</h1>
+    <p class="sub">Kelola mata kuliah, bank soal, akun user, dan hasil ujian.</p>
+
+    <div id="app"><div class="card muted">Memuat...</div></div>
+
+    <footer>FDP © 2026</footer>
+  </div>
+
+  <!-- Jendela tambah / edit soal -->
+  <div class="modal-bg" id="modalSoal">
+    <div class="modal">
+      <h2 id="judulModal" style="margin-top:0">Tambah Soal</h2>
+      <div class="grid2">
+        <div class="field">
+          <label>Jenis Soal</label>
+          <select id="eTipe" onchange="aturEditor()">
+            <option value="pg">Pilihan ganda biasa</option>
+            <option value="pernyataan">Pilihan ganda 3 pernyataan (A/B/C/D)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Kunci Jawaban</label>
+          <select id="eKunci"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option></select>
+        </div>
+      </div>
+      <div class="field"><label>Teks Soal</label><textarea id="eSoal" rows="4"></textarea></div>
+
+      <div id="ePernyataanBox">
+        <div class="field"><label>Pernyataan 1)</label><input id="eP1"></div>
+        <div class="field"><label>Pernyataan 2)</label><input id="eP2"></div>
+        <div class="field"><label>Pernyataan 3)</label><input id="eP3"></div>
+        <p class="muted">Pilihan jawaban otomatis: A. 1) dan 2) benar · B. 1) dan 3) benar · C. 2) dan 3) benar · D. semua benar</p>
+      </div>
+
+      <div id="eOpsiBox">
+        <div class="field"><label>Pilihan A</label><input id="eA"></div>
+        <div class="field"><label>Pilihan B</label><input id="eB"></div>
+        <div class="field"><label>Pilihan C</label><input id="eC"></div>
+        <div class="field"><label>Pilihan D</label><input id="eD"></div>
+        <div class="field"><label>Pilihan E (opsional)</label><input id="eE"></div>
+      </div>
+
+      <div class="field">
+        <label>Gambar / Tabel (opsional)</label>
+        <div id="eGambarBox"></div>
+        <input type="file" id="eGambar" accept="image/*">
+      </div>
+      <div id="pesanModal" class="pesan"></div>
+      <div class="row">
+        <button class="btn-light" onclick="tutupModal()">Batal</button>
+        <div class="spacer"></div>
+        <button class="btn-primary" id="btnSimpanSoal" onclick="simpanSoal()">Simpan Soal</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/pdf-parser.js"></script>
+  <script>
+    const app = $("app");
+    let profil = null;
+    let daftarMK = [];        // mata kuliah
+    let daftarSoal = [];      // soal mata kuliah terpilih (tab Bank Soal)
+    let mkAktif = "";         // id mata kuliah di tab Bank Soal
+    let soalEdit = null;      // soal yang sedang diedit (null = soal baru)
+    let gambarUrl = null;
+    let hasilImport = null;   // hasil baca PDF
+    let tabAktif = "mk";
+
+    const kunciDari = (q) => {
+      const k = q.question_keys;
+      return (Array.isArray(k) ? (k[0] && k[0].jawaban) : (k && k.jawaban)) || "";
+    };
+
+    // ===================== LOGIN & KERANGKA =====================
+    function halamanLogin() {
+      app.innerHTML = `
+        <div class="card login-box">
+          <h2>Masuk Admin</h2>
+          <form id="formLogin">
+            <div class="field"><label>Username</label><input id="username" autocomplete="username" required></div>
+            <div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+            <div id="pesanLogin" class="pesan"></div>
+            <button class="btn-primary" style="width:100%">Masuk</button>
+          </form>
+        </div>`;
+      $("formLogin").onsubmit = async (e) => {
+        e.preventDefault();
+        try { await masuk($("username").value, $("password").value); await mulai(); }
+        catch (err) { tampilkanPesan($("pesanLogin"), err.message); }
+      };
+    }
+
+    function kerangka() {
+      app.innerHTML = `
+        <div class="card">
+          <div class="row">
+            <div>Admin: <b>${esc(profil.nama || profil.username)}</b></div>
+            <div class="spacer"></div>
+            <a class="btn btn-light btn-sm" href="ujian.html">Halaman Ujian</a>
+            <button class="btn-light btn-sm" onclick="keluar()">Keluar</button>
+          </div>
+        </div>
+        <div class="tabs">
+          <button data-tab="mk" onclick="bukaTab('mk')">Mata Kuliah</button>
+          <button data-tab="soal" onclick="bukaTab('soal')">Bank Soal</button>
+          <button data-tab="import" onclick="bukaTab('import')">Import PDF</button>
+          <button data-tab="akun" onclick="bukaTab('akun')">Akun User</button>
+          <button data-tab="hasil" onclick="bukaTab('hasil')">Hasil Ujian</button>
+        </div>
+        <div id="isiTab"></div>`;
+    }
+
+    async function bukaTab(t) {
+      tabAktif = t;
+      document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+      const isi = $("isiTab");
+      isi.innerHTML = `<div class="card muted">Memuat...</div>`;
+      if (t === "mk") await tabMK();
+      if (t === "soal") await tabSoal();
+      if (t === "import") await tabImport();
+      if (t === "akun") await tabAkun();
+      if (t === "hasil") await tabHasil();
+    }
+
+    async function muatMK() {
+      const { data, error } = await sb.from("courses").select("*, questions(count)").order("kode");
+      if (error) throw error;
+      daftarMK = data.map(c => ({ ...c, jumlah: (c.questions && c.questions[0] && c.questions[0].count) || 0 }));
+      return daftarMK;
+    }
+
+    function opsiMK(terpilih, tambahan = "") {
+      return tambahan + daftarMK.map(c =>
+        `<option value="${c.id}" ${c.id === terpilih ? "selected" : ""}>${esc(c.kode)} - ${esc(c.nama)} (${c.jumlah} soal)</option>`).join("");
+    }
+
+    // ===================== TAB MATA KULIAH =====================
+    async function tabMK() {
+      await muatMK();
+      $("isiTab").innerHTML = `
+        <div class="card">
+          <h2>Tambah Mata Kuliah</h2>
+          <form id="formMK" class="grid3">
+            <div><label>Kode</label><input id="mkKode" placeholder="EMBS4431" required></div>
+            <div><label>Nama Mata Kuliah</label><input id="mkNama" placeholder="Manajemen Kinerja" required></div>
+            <div><label>Jumlah soal per ujian</label><input id="mkJumlah" type="number" min="1" max="200" value="50" required></div>
+            <div><button class="btn-primary">+ Tambah</button></div>
+          </form>
+          <div id="pesanMK" class="pesan"></div>
+        </div>
+        <div class="card">
+          <h2>Daftar Mata Kuliah</h2>
+          <div class="table-scroll">
+            ${daftarMK.length ? `<table>
+              <tr><th>Kode</th><th>Nama</th><th>Bank Soal</th><th>Soal per Ujian</th><th></th></tr>
+              ${daftarMK.map((c, i) => `<tr>
+                <td><b>${esc(c.kode)}</b></td>
+                <td>${esc(c.nama)}</td>
+                <td>${c.jumlah} soal</td>
+                <td><div class="row" style="flex-wrap:nowrap">
+                  <input type="number" min="1" max="200" value="${c.jumlah_soal_ujian}" id="jml${i}" style="width:80px">
+                  <button class="btn-light btn-sm" onclick="ubahJumlah(${i})">Simpan</button></div></td>
+                <td><button class="btn-danger btn-sm" onclick="hapusMK(${i})">Hapus</button></td>
+              </tr>`).join("")}
+            </table>` : `<p class="muted">Belum ada mata kuliah.</p>`}
+          </div>
+        </div>`;
+      $("formMK").onsubmit = async (e) => {
+        e.preventDefault();
+        const { error } = await sb.from("courses").insert({
+          kode: $("mkKode").value.trim().toUpperCase(),
+          nama: $("mkNama").value.trim(),
+          jumlah_soal_ujian: parseInt($("mkJumlah").value, 10) || 50
+        });
+        if (error) return tampilkanPesan($("pesanMK"), error.message);
+        tabMK();
+      };
+    }
+
+    async function ubahJumlah(i) {
+      const n = parseInt($("jml" + i).value, 10);
+      const { error } = await sb.from("courses").update({ jumlah_soal_ujian: n }).eq("id", daftarMK[i].id);
+      if (error) return alert(error.message);
+      alert("Tersimpan: " + n + " soal per ujian");
+    }
+
+    async function hapusMK(i) {
+      const c = daftarMK[i];
+      if (!confirm(`Hapus ${c.kode} ${c.nama}?\n\nSEMUA ${c.jumlah} soal dan riwayat ujiannya ikut terhapus dan tidak bisa dikembalikan.`)) return;
+      const { error } = await sb.from("courses").delete().eq("id", c.id);
+      if (error) return alert(error.message);
+      if (mkAktif === c.id) mkAktif = "";
+      tabMK();
+    }
+
+    // ===================== TAB BANK SOAL =====================
+    async function tabSoal() {
+      await muatMK();
+      if (!daftarMK.length) {
+        $("isiTab").innerHTML = `<div class="card">Buat mata kuliah dulu di tab <b>Mata Kuliah</b>.</div>`;
+        return;
+      }
+      if (!daftarMK.find(c => c.id === mkAktif)) mkAktif = daftarMK[0].id;
+      $("isiTab").innerHTML = `
+        <div class="card">
+          <div class="grid2">
+            <div><label>Mata Kuliah</label><select id="pilihMK" onchange="mkAktif=this.value; muatSoal()">${opsiMK(mkAktif)}</select></div>
+            <div><label>Cari soal</label><input id="cariSoal" placeholder="Ketik kata kunci..." oninput="renderSoal()"></div>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <span id="infoSoal" class="muted"></span>
+            <div class="spacer"></div>
+            <button class="btn-primary" onclick="bukaModal(null)">+ Tambah Soal</button>
+          </div>
+        </div>
+        <div id="daftarSoal"></div>`;
+      await muatSoal();
+    }
+
+    async function muatSoal() {
+      $("daftarSoal").innerHTML = `<div class="card muted">Memuat soal...</div>`;
+      const { data, error } = await sb.from("questions").select("*, question_keys(jawaban)")
+        .eq("course_id", mkAktif).order("created_at").range(0, 4999);
+      if (error) { $("daftarSoal").innerHTML = `<div class="card">${esc(error.message)}</div>`; return; }
+      daftarSoal = data;
+      renderSoal();
+    }
+
+    function renderSoal() {
+      const kata = ($("cariSoal").value || "").toLowerCase();
+      const tampil = daftarSoal.map((q, i) => ({ q, i })).filter(({ q }) =>
+        !kata || JSON.stringify([q.soal, q.pernyataan, q.opsi]).toLowerCase().includes(kata));
+      const tanpaKunci = daftarSoal.filter(q => !kunciDari(q)).length;
+      $("infoSoal").innerHTML = `${daftarSoal.length} soal` +
+        (tanpaKunci ? ` · <span class="badge b-warn">${tanpaKunci} tanpa kunci (tidak muncul di ujian)</span>` : "");
+      if (!tampil.length) {
+        $("daftarSoal").innerHTML = `<div class="card muted">${daftarSoal.length ? "Tidak ada soal yang cocok." : "Belum ada soal. Tambah manual atau lewat tab Import PDF."}</div>`;
+        return;
+      }
+      $("daftarSoal").innerHTML = `<div class="card">${tampil.map(({ q, i }, n) => {
+        const kunci = kunciDari(q);
+        const opsi = opsiSoal(q);
+        return `<div class="soal-item ${kunci ? "" : "bermasalah"}">
+          <div class="row">
+            <b>${n + 1}.</b>
+            <span class="badge b-${q.tipe}">${q.tipe === "pg" ? "Pilihan ganda" : "3 pernyataan"}</span>
+            ${kunci ? `<span class="badge b-user">Kunci: ${kunci}</span>` : `<span class="badge b-warn">Belum ada kunci</span>`}
+            ${q.gambar_url ? `<span class="badge b-admin">Ada gambar</span>` : ""}
+            <div class="spacer"></div>
+            <button class="btn-light btn-sm" onclick="bukaModal(${i})">Edit</button>
+            <button class="btn-danger btn-sm" onclick="hapusSoal(${i})">Hapus</button>
+          </div>
+          <div style="margin-top:8px">${htmlIsiSoal({ ...q, tipe: q.tipe === "pernyataan" ? "pernyataan-ringkas" : q.tipe })}</div>
+          ${q.tipe === "pernyataan" ? `<ol class="daftar-pernyataan">${(q.pernyataan || []).map(p => `<li>${esc(p)}</li>`).join("")}</ol>` : ""}
+          <div class="opsi-ringkas">${Object.keys(opsi).map(k =>
+            `<div class="${k === kunci ? "benar" : ""}">${k}. ${esc(opsi[k])}${k === kunci ? " ✓" : ""}</div>`).join("")}</div>
+        </div>`;
+      }).join("")}</div>`;
+    }
+
+    async function hapusSoal(i) {
+      if (!confirm("Hapus soal ini?")) return;
+      const { error } = await sb.from("questions").delete().eq("id", daftarSoal[i].id);
+      if (error) return alert(error.message);
+      daftarSoal.splice(i, 1);
+      renderSoal();
+    }
+
+    // ---------- Jendela tambah / edit soal ----------
+    function bukaModal(i) {
+      soalEdit = i === null ? null : daftarSoal[i];
+      const q = soalEdit || { tipe: "pg", soal: "", pernyataan: [], opsi: {}, gambar_url: null };
+      $("judulModal").textContent = soalEdit ? "Edit Soal" : "Tambah Soal";
+      $("eTipe").value = q.tipe;
+      $("eSoal").value = q.soal;
+      $("eKunci").value = kunciDari(q) || "A";
+      ["P1", "P2", "P3"].forEach((id, n) => $("e" + id).value = (q.pernyataan || [])[n] || "");
+      ["A", "B", "C", "D", "E"].forEach(k => $("e" + k).value = (q.opsi || {})[k] || "");
+      gambarUrl = q.gambar_url;
+      $("eGambar").value = "";
+      tampilkanGambar();
+      tampilkanPesan($("pesanModal"), "");
+      aturEditor();
+      $("modalSoal").classList.add("buka");
+    }
+    function tutupModal() { $("modalSoal").classList.remove("buka"); }
+
+    function aturEditor() {
+      const per = $("eTipe").value === "pernyataan";
+      $("ePernyataanBox").style.display = per ? "block" : "none";
+      $("eOpsiBox").style.display = per ? "none" : "block";
+      $("eKunci").options[4].disabled = per; // pilihan E tidak ada di soal pernyataan
+      if (per && $("eKunci").value === "E") $("eKunci").value = "D";
+    }
+
+    function tampilkanGambar() {
+      $("eGambarBox").innerHTML = gambarUrl
+        ? `<img src="${esc(gambarUrl)}" class="gambar-soal" style="max-height:180px"><br>
+           <button class="btn-danger btn-sm" onclick="gambarUrl=null; tampilkanGambar()">Hapus gambar</button>`
+        : "";
+    }
+
+    async function simpanSoal() {
+      const btn = $("btnSimpanSoal");
+      const tipe = $("eTipe").value;
+      const soal = $("eSoal").value.trim();
+      const kunci = $("eKunci").value;
+      const pernyataan = tipe === "pernyataan" ? ["P1", "P2", "P3"].map(id => $("e" + id).value.trim()) : [];
+      const opsi = {};
+      if (tipe === "pg") ["A", "B", "C", "D", "E"].forEach(k => { const v = $("e" + k).value.trim(); if (v) opsi[k] = v; });
+
+      // cek isian
+      let salah = "";
+      if (!soal) salah = "Teks soal wajib diisi.";
+      else if (tipe === "pernyataan" && pernyataan.some(p => !p)) salah = "Ketiga pernyataan wajib diisi.";
+      else if (tipe === "pg" && Object.keys(opsi).length < 2) salah = "Isi minimal 2 pilihan jawaban.";
+      else if (tipe === "pg" && !opsi[kunci]) salah = `Pilihan ${kunci} (kunci jawaban) masih kosong.`;
+      if (salah) return tampilkanPesan($("pesanModal"), salah);
+
+      btn.disabled = true; btn.textContent = "Menyimpan...";
+      try {
+        const id = soalEdit ? soalEdit.id : buatId();
+
+        // upload gambar jika dipilih
+        const file = $("eGambar").files[0];
+        if (file) {
+          const ext = (file.name.split(".").pop() || "png").toLowerCase();
+          const path = `${mkAktif}/${id}-${Date.now()}.${ext}`;
+          const up = await sb.storage.from("soal-gambar").upload(path, file, { upsert: true });
+          if (up.error) throw up.error;
+          gambarUrl = sb.storage.from("soal-gambar").getPublicUrl(path).data.publicUrl;
+        }
+
+        const baris = { tipe, soal, pernyataan, opsi, gambar_url: gambarUrl };
+        const r1 = soalEdit
+          ? await sb.from("questions").update(baris).eq("id", id)
+          : await sb.from("questions").insert({ id, course_id: mkAktif, ...baris });
+        if (r1.error) throw r1.error;
+        const r2 = await sb.from("question_keys").upsert({ question_id: id, jawaban: kunci }, { onConflict: "question_id" });
+        if (r2.error) throw r2.error;
+
+        tutupModal();
+        await muatSoal();
+      } catch (err) {
+        tampilkanPesan($("pesanModal"), "Gagal menyimpan: " + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = "Simpan Soal";
+      }
+    }
+
+    // ===================== TAB IMPORT PDF =====================
+    async function tabImport() {
+      await muatMK();
+      hasilImport = null;
+      $("isiTab").innerHTML = `
+        <div class="card">
+          <h2>Import Soal dari PDF</h2>
+          <p class="muted">Format yang dikenali: nomor soal <code>1.</code>, pilihan <code>A.</code> sampai <code>E.</code>,
+            pernyataan <code>1)</code> <code>2)</code> <code>3)</code>, dan baris <code>Jawaban: B</code>.
+            PDF harus berisi teks (bukan hasil scan/foto).</p>
+          <input type="file" id="filePdf" accept="application/pdf">
+          <div id="pesanImport" class="pesan"></div>
+        </div>
+        <div id="hasilImport"></div>`;
+      $("filePdf").onchange = bacaPdf;
+    }
+
+    async function bacaPdf() {
+      const file = $("filePdf").files[0];
+      if (!file) return;
+      tampilkanPesan($("pesanImport"), "Membaca PDF...", "info");
+      $("hasilImport").innerHTML = "";
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        const lines = await PdfSoal.extractLines(pdf);
+        const hasil = PdfSoal.parseSoal(lines);
+        if (!hasil.soal.length) {
+          tampilkanPesan($("pesanImport"), "Tidak ada soal yang terbaca. Pastikan PDF berisi teks dan formatnya sesuai.");
+          return;
+        }
+        hasil.soal.forEach(s => { s.sidik = PdfSoal.sidikSoal(s); });
+        hasilImport = { ...hasil, tebak: PdfSoal.tebakMataKuliah(hasil.header), sidikLama: new Set() };
+        tampilkanPesan($("pesanImport"), "");
+        renderImport();
+      } catch (err) {
+        tampilkanPesan($("pesanImport"), "Gagal membaca PDF: " + err.message);
+      }
+    }
+
+    function renderImport() {
+      const h = hasilImport;
+      const cocok = daftarMK.find(c => c.kode === h.tebak.kode);
+      $("hasilImport").innerHTML = `
+        <div class="card">
+          <h2>Simpan ke Mata Kuliah</h2>
+          <div class="field">
+            <label>Mata Kuliah Tujuan</label>
+            <select id="impMK" onchange="gantiMKImport()">
+              ${opsiMK(cocok ? cocok.id : "", `<option value="baru" ${cocok ? "" : "selected"}>+ Buat mata kuliah baru</option>`)}
+            </select>
+          </div>
+          <div class="grid2" id="impBaru">
+            <div><label>Kode</label><input id="impKode" value="${esc(h.tebak.kode)}"></div>
+            <div><label>Nama</label><input id="impNama" value="${esc(h.tebak.nama)}"></div>
+          </div>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.92rem;color:#1f2937">
+            <input type="checkbox" id="impLewati" checked style="width:auto" onchange="tandaiImport()">
+            Lewati soal kembar (dobel di PDF atau sudah ada di bank soal)
+          </label>
+        </div>
+        <div class="card">
+          <div class="row">
+            <h2 style="margin:0">Pratinjau Soal</h2>
+            <div class="spacer"></div>
+            <span id="ringkasImport" class="muted"></span>
+          </div>
+          <p class="muted">Centang soal yang akan disimpan. Soal bermasalah tidak dicentang otomatis; perbaiki nanti lewat tab Bank Soal atau tambah manual.</p>
+          <div id="listImport"></div>
+          <div class="row" style="margin-top:12px">
+            <div class="spacer"></div>
+            <button class="btn-success" id="btnImport" onclick="simpanImport()">Simpan Soal</button>
+          </div>
+          <div id="pesanSimpan" class="pesan"></div>
+        </div>`;
+      gantiMKImport();
+    }
+
+    async function gantiMKImport() {
+      const id = $("impMK").value;
+      $("impBaru").style.display = id === "baru" ? "grid" : "none";
+      hasilImport.sidikLama = new Set();
+      if (id !== "baru") {
+        const { data } = await sb.from("questions").select("soal, pernyataan, opsi").eq("course_id", id).range(0, 4999);
+        (data || []).forEach(q => hasilImport.sidikLama.add(PdfSoal.sidikSoal(q)));
+      }
+      tandaiImport();
+    }
+
+    function tandaiImport() {
+      const lewati = $("impLewati").checked;
+      const dilihat = new Set();
+      hasilImport.soal.forEach(s => {
+        s.kembar = hasilImport.sidikLama.has(s.sidik) ? "sudah ada di bank soal" : (dilihat.has(s.sidik) ? "dobel di PDF" : "");
+        dilihat.add(s.sidik);
+        s.pilih = !s.masalah.length && !(lewati && s.kembar);
+      });
+      renderListImport();
+    }
+
+    function renderListImport() {
+      const s = hasilImport.soal;
+      $("listImport").innerHTML = s.map((q, i) => {
+        const opsi = opsiSoal(q);
+        return `<div class="soal-item ${q.masalah.length ? "bermasalah" : ""}" style="${q.pilih ? "" : "opacity:.6"}">
+          <div class="row">
+            <input type="checkbox" style="width:auto" ${q.pilih ? "checked" : ""} onchange="hasilImport.soal[${i}].pilih=this.checked; renderListImport()">
+            <b>No. ${q.no}</b>
+            <span class="badge b-${q.tipe}">${q.tipe === "pg" ? "Pilihan ganda" : "3 pernyataan"}</span>
+            ${q.jawaban ? `<span class="badge b-user">Kunci: ${q.jawaban}</span>` : ""}
+            ${q.kembar ? `<span class="badge b-admin">Kembar: ${q.kembar}</span>` : ""}
+            ${q.masalah.map(m => `<span class="badge b-warn">${esc(m)}</span>`).join("")}
+          </div>
+          <div style="margin-top:6px;white-space:pre-wrap">${esc(q.soal)}</div>
+          ${q.tipe === "pernyataan" ? `<ol class="daftar-pernyataan" style="margin-top:6px">${q.pernyataan.map(p => `<li>${esc(p)}</li>`).join("")}</ol>` : ""}
+          <div class="opsi-ringkas">${q.tipe === "pg" ? Object.keys(opsi).map(k =>
+            `<div class="${k === q.jawaban ? "benar" : ""}">${k}. ${esc(opsi[k])}${k === q.jawaban ? " ✓" : ""}</div>`).join("") : ""}</div>
+        </div>`;
+      }).join("");
+      const dipilih = s.filter(q => q.pilih).length;
+      const kembar = s.filter(q => q.kembar).length;
+      const masalah = s.filter(q => q.masalah.length).length;
+      $("ringkasImport").textContent = `${s.length} terbaca · ${kembar} kembar · ${masalah} bermasalah · ${dipilih} dipilih`;
+      $("btnImport").textContent = `Simpan ${dipilih} Soal`;
+      $("btnImport").disabled = dipilih === 0;
+    }
+
+    async function simpanImport() {
+      const pilih = hasilImport.soal.filter(q => q.pilih);
+      const bermasalah = pilih.filter(q => q.masalah.length).length;
+      if (bermasalah && !confirm(`${bermasalah} soal yang dipilih masih bermasalah. Tetap simpan?`)) return;
+      const btn = $("btnImport");
+      btn.disabled = true;
+      const pesan = $("pesanSimpan");
+      try {
+        let courseId = $("impMK").value;
+        if (courseId === "baru") {
+          const kode = $("impKode").value.trim().toUpperCase();
+          const nama = $("impNama").value.trim();
+          if (!kode || !nama) throw new Error("Isi kode dan nama mata kuliah baru.");
+          const { data, error } = await sb.from("courses").insert({ kode, nama }).select().single();
+          if (error) throw error;
+          courseId = data.id;
+        }
+        const baris = pilih.map(q => ({
+          id: buatId(), course_id: courseId, tipe: q.tipe, soal: q.soal,
+          pernyataan: q.tipe === "pernyataan" ? q.pernyataan : [],
+          opsi: q.tipe === "pg" ? q.opsi : {}, _kunci: q.jawaban
+        }));
+        for (let i = 0; i < baris.length; i += 100) {
+          tampilkanPesan(pesan, `Menyimpan ${Math.min(i + 100, baris.length)} dari ${baris.length} soal...`, "info");
+          const potong = baris.slice(i, i + 100);
+          const r1 = await sb.from("questions").insert(potong.map(({ _kunci, ...b }) => b));
+          if (r1.error) throw r1.error;
+          const kunci = potong.filter(b => /^[A-E]$/.test(b._kunci)).map(b => ({ question_id: b.id, jawaban: b._kunci }));
+          if (kunci.length) {
+            const r2 = await sb.from("question_keys").insert(kunci);
+            if (r2.error) throw r2.error;
+          }
+        }
+        await muatMK();
+        mkAktif = courseId;
+        const mk = daftarMK.find(c => c.id === courseId);
+        $("hasilImport").innerHTML = `<div class="card">
+          <div class="pesan ok" style="display:block">Berhasil menyimpan ${baris.length} soal ke ${esc(mk.kode)} ${esc(mk.nama)}.
+            Total bank soal sekarang ${mk.jumlah} soal.</div>
+          <button class="btn-primary" onclick="bukaTab('soal')">Lihat Bank Soal</button></div>`;
+        tampilkanPesan($("pesanImport"), "");
+        $("filePdf").value = "";
+      } catch (err) {
+        tampilkanPesan(pesan, "Gagal menyimpan: " + err.message);
+        btn.disabled = false;
+      }
+    }
+
+    // ===================== TAB AKUN USER =====================
+    async function apiAdmin(body) {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch("/api/admin-users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+        body: JSON.stringify(body)
+      });
+      const j = await r.json().catch(() => ({ error: "Server tidak merespons. Pastikan folder api sudah ter-upload ke GitHub." }));
+      if (!r.ok) throw new Error(j.error || "Gagal");
+      return j;
+    }
+
+    let daftarAkun = [];
+    async function tabAkun() {
+      const { data, error } = await sb.from("profiles").select("*").order("created_at");
+      if (error) { $("isiTab").innerHTML = `<div class="card">${esc(error.message)}</div>`; return; }
+      daftarAkun = data;
+      $("isiTab").innerHTML = `
+        <div class="card">
+          <h2>Buat Akun Baru</h2>
+          <form id="formAkun">
+            <div class="grid2">
+              <div class="field"><label>Username (huruf kecil, angka, titik, strip)</label><input id="aUser" required pattern="[a-zA-Z0-9._\\-]{3,30}" placeholder="budi"></div>
+              <div class="field"><label>Nama</label><input id="aNama" placeholder="Budi Santoso"></div>
+              <div class="field"><label>Password (min. 6 karakter)</label><input id="aPass" required minlength="6"></div>
+              <div class="field"><label>Peran</label><select id="aRole"><option value="user">User (peserta ujian)</option><option value="admin">Admin</option></select></div>
+            </div>
+            <button class="btn-primary">+ Buat Akun</button>
+          </form>
+          <div id="pesanAkun" class="pesan"></div>
+        </div>
+        <div class="card">
+          <h2>Daftar Akun (${daftarAkun.length})</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Username</th><th>Nama</th><th>Peran</th><th>Dibuat</th><th></th></tr>
+            ${daftarAkun.map((a, i) => `<tr>
+              <td><b>${esc(a.username)}</b></td>
+              <td>${esc(a.nama || "")}</td>
+              <td><span class="badge b-${a.role}">${a.role}</span></td>
+              <td>${tanggal(a.created_at)}</td>
+              <td><div class="row" style="flex-wrap:nowrap">
+                <button class="btn-light btn-sm" onclick="gantiPassword(${i})">Ganti password</button>
+                ${a.id !== profil.id ? `<button class="btn-danger btn-sm" onclick="hapusAkun(${i})">Hapus</button>` : ""}
+              </div></td></tr>`).join("")}
+          </table></div>
+        </div>`;
+      $("formAkun").onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector("button");
+        btn.disabled = true;
+        try {
+          await apiAdmin({
+            action: "create", username: $("aUser").value.trim().toLowerCase(),
+            nama: $("aNama").value.trim(), password: $("aPass").value, role: $("aRole").value
+          });
+          await tabAkun();
+          tampilkanPesan($("pesanAkun"), "Akun berhasil dibuat.", "ok");
+        } catch (err) {
+          tampilkanPesan($("pesanAkun"), err.message);
+          btn.disabled = false;
+        }
+      };
+    }
+
+    async function gantiPassword(i) {
+      const a = daftarAkun[i];
+      const pass = prompt(`Password baru untuk ${a.username} (min. 6 karakter):`);
+      if (!pass) return;
+      try { await apiAdmin({ action: "password", user_id: a.id, password: pass }); alert("Password berhasil diganti."); }
+      catch (err) { alert(err.message); }
+    }
+
+    async function hapusAkun(i) {
+      const a = daftarAkun[i];
+      if (!confirm(`Hapus akun ${a.username}? Riwayat ujiannya ikut terhapus.`)) return;
+      try { await apiAdmin({ action: "delete", user_id: a.id }); tabAkun(); }
+      catch (err) { alert(err.message); }
+    }
+
+    // ===================== TAB HASIL UJIAN =====================
+    let daftarHasil = [];
+    async function tabHasil() {
+      await muatMK();
+      const [hasil, akun] = await Promise.all([
+        sb.from("attempts").select("id, user_id, course_id, benar, total, started_at, finished_at")
+          .not("finished_at", "is", null).order("finished_at", { ascending: false }).limit(500),
+        sb.from("profiles").select("id, username, nama")
+      ]);
+      if (hasil.error) { $("isiTab").innerHTML = `<div class="card">${esc(hasil.error.message)}</div>`; return; }
+      const namaAkun = Object.fromEntries((akun.data || []).map(a => [a.id, a.nama || a.username]));
+      const namaMK = Object.fromEntries(daftarMK.map(c => [c.id, c.kode + " " + c.nama]));
+      daftarHasil = hasil.data.map(r => ({ ...r, user: namaAkun[r.user_id] || "-", mk: namaMK[r.course_id] || "-" }));
+      $("isiTab").innerHTML = `
+        <div class="card">
+          <div class="row">
+            <h2 style="margin:0">Hasil Ujian</h2>
+            <div class="spacer"></div>
+            <select id="filterHasil" style="width:auto" onchange="renderHasil()">${opsiMK("", `<option value="">Semua mata kuliah</option>`)}</select>
+          </div>
+          <div id="tabelHasil" class="table-scroll" style="margin-top:12px"></div>
+        </div>`;
+      renderHasil();
+    }
+
+    function renderHasil() {
+      const f = $("filterHasil").value;
+      const data = daftarHasil.map((r, i) => ({ r, i })).filter(({ r }) => !f || r.course_id === f);
+      if (!data.length) { $("tabelHasil").innerHTML = `<p class="muted">Belum ada hasil ujian.</p>`; return; }
+      const rata = data.reduce((s, { r }) => s + r.benar / r.total * 100, 0) / data.length;
+      $("tabelHasil").innerHTML = `<p class="muted">${data.length} ujian · rata-rata nilai ${rata.toFixed(2)}</p>
+        <table>
+        <tr><th>Tanggal</th><th>User</th><th>Mata Kuliah</th><th>Benar</th><th>Nilai</th><th></th></tr>
+        ${data.map(({ r, i }) => `<tr>
+          <td>${tanggal(r.finished_at)}</td><td>${esc(r.user)}</td><td>${esc(r.mk)}</td>
+          <td>${r.benar} / ${r.total}</td><td>${(r.benar / r.total * 100).toFixed(2)}</td>
+          <td><button class="btn-danger btn-sm" onclick="hapusHasil(${i})">Hapus</button></td></tr>`).join("")}
+      </table>`;
+    }
+
+    async function hapusHasil(i) {
+      if (!confirm("Hapus hasil ujian ini?")) return;
+      const { error } = await sb.from("attempts").delete().eq("id", daftarHasil[i].id);
+      if (error) return alert(error.message);
+      daftarHasil.splice(i, 1);
+      renderHasil();
+    }
+
+    // ===================== START =====================
+    async function mulai() {
+      profil = await profilSaya();
+      if (!profil) return halamanLogin();
+      if (profil.role !== "admin") {
+        app.innerHTML = `<div class="card">Akun <b>${esc(profil.username)}</b> bukan admin.
+          <div class="row" style="margin-top:12px"><a class="btn btn-primary" href="ujian.html">Ke Halaman Ujian</a>
+          <button class="btn-light" onclick="keluar()">Keluar</button></div></div>`;
+        return;
+      }
+      kerangka();
+      bukaTab(tabAktif);
+    }
+
+    if (cekConfig(app)) mulai();
+  </script>
+</body>
+</html>

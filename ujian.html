@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulasi Ujian UT By FDP</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="index.html">Simulasi IPK</a>
+      <a href="nilai.html">Simulasi Nilai</a>
+      <a href="ujian.html" class="active">Simulasi Ujian</a>
+    </nav>
+
+    <h1>Simulasi Ujian UT By FDP</h1>
+    <p class="sub">Latihan soal ujian dengan soal acak dari bank soal.</p>
+
+    <div id="app"><div class="card muted">Memuat...</div></div>
+
+    <footer>FDP © 2026</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const app = $("app");
+    let profil = null;
+    let daftarMK = [];
+
+    // Data ujian yang sedang berjalan
+    let ujian = null; // { attempt_id, course, questions: [], answers: {}, idx }
+    const KUNCI_SIMPAN = "ujian-berjalan";
+
+    function simpanUjian() {
+      try { localStorage.setItem(KUNCI_SIMPAN, JSON.stringify({ attempt_id: ujian.attempt_id, course: ujian.course, answers: ujian.answers, idx: ujian.idx })); } catch (e) {}
+    }
+    function hapusSimpanan() {
+      try { localStorage.removeItem(KUNCI_SIMPAN); } catch (e) {}
+    }
+    function bacaSimpanan() {
+      try { return JSON.parse(localStorage.getItem(KUNCI_SIMPAN)); } catch (e) { return null; }
+    }
+
+    // ===== 1. LOGIN =====
+    function halamanLogin() {
+      app.innerHTML = `
+        <div class="card login-box">
+          <h2>Masuk</h2>
+          <form id="formLogin">
+            <div class="field"><label>Username</label><input id="username" autocomplete="username" required></div>
+            <div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+            <div id="pesanLogin" class="pesan"></div>
+            <button class="btn-primary" style="width:100%">Masuk</button>
+          </form>
+          <p class="muted" style="margin-bottom:0">Belum punya akun? Hubungi admin.</p>
+        </div>`;
+      $("formLogin").onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector("button");
+        btn.disabled = true; btn.textContent = "Memproses...";
+        try {
+          await masuk($("username").value, $("password").value);
+          await mulai();
+        } catch (err) {
+          tampilkanPesan($("pesanLogin"), err.message);
+          btn.disabled = false; btn.textContent = "Masuk";
+        }
+      };
+    }
+
+    // ===== 2. BERANDA: PILIH MATA KULIAH =====
+    async function beranda() {
+      app.innerHTML = `
+        <div class="card">
+          <div class="row">
+            <div>Halo, <b>${esc(profil.nama || profil.username)}</b> 👋</div>
+            <div class="spacer"></div>
+            ${profil.role === "admin" ? `<a class="btn btn-light btn-sm" href="admin.html">Panel Admin</a>` : ""}
+            <button class="btn-light btn-sm" onclick="keluar()">Keluar</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Pilih Mata Kuliah</h2>
+          <div id="daftarMK" class="muted">Memuat...</div>
+          <div id="pesanMK" class="pesan"></div>
+        </div>
+        <div class="card">
+          <h2>Riwayat Ujian Saya</h2>
+          <div id="riwayat" class="muted">Memuat...</div>
+        </div>`;
+
+      const { data: mk, error } = await sb.rpc("list_courses_for_exam");
+      if (error) { $("daftarMK").textContent = "Gagal memuat: " + error.message; return; }
+      if (!mk.length) { $("daftarMK").textContent = "Belum ada mata kuliah."; }
+      else {
+        $("daftarMK").className = "mk-list";
+        daftarMK = mk;
+        $("daftarMK").innerHTML = mk.map((c, i) => {
+          const n = Math.min(c.jumlah_soal, c.jumlah_soal_ujian);
+          return `<div class="mk-item">
+            <div class="kode">${esc(c.kode)}</div>
+            <div class="nama">${esc(c.nama)}</div>
+            <div class="muted">${n} soal acak dari ${c.jumlah_soal} soal di bank soal</div>
+            <button class="btn-primary" ${c.jumlah_soal ? "" : "disabled"}
+              onclick="mulaiUjian(${i}, this)">
+              ${c.jumlah_soal ? "Mulai Ujian" : "Belum ada soal"}</button>
+          </div>`;
+        }).join("");
+      }
+
+      const { data: riw } = await sb.from("attempts")
+        .select("id, benar, total, started_at, finished_at, courses(kode, nama)")
+        .eq("user_id", profil.id).not("finished_at", "is", null)
+        .order("started_at", { ascending: false }).limit(10);
+      if (!riw || !riw.length) { $("riwayat").textContent = "Belum ada riwayat ujian."; return; }
+      $("riwayat").className = "table-scroll";
+      $("riwayat").innerHTML = `<table>
+        <tr><th>Tanggal</th><th>Mata Kuliah</th><th>Benar</th><th>Nilai UAS</th></tr>
+        ${riw.map(r => `<tr>
+          <td>${tanggal(r.finished_at)}</td>
+          <td>${esc(r.courses ? r.courses.kode + " " + r.courses.nama : "-")}</td>
+          <td>${r.benar} / ${r.total}</td>
+          <td>${Math.round(r.benar / r.total * 10000) / 100}</td></tr>`).join("")}
+      </table>`;
+    }
+
+    // ===== 3. MULAI UJIAN =====
+    async function mulaiUjian(i, btn) {
+      const c = daftarMK[i];
+      const course = { id: c.id, kode: c.kode, nama: c.nama };
+      if (!confirm(`Mulai ujian ${course.kode} ${course.nama}?`)) return;
+      btn.disabled = true; btn.textContent = "Menyiapkan soal...";
+      const { data, error } = await sb.rpc("start_exam", { p_course_id: course.id });
+      if (error) {
+        tampilkanPesan($("pesanMK"), "Gagal memulai ujian: " + error.message);
+        btn.disabled = false; btn.textContent = "Mulai Ujian";
+        return;
+      }
+      ujian = { attempt_id: data.attempt_id, course, questions: data.questions, answers: {}, idx: 0 };
+      simpanUjian();
+      tampilkanSoal();
+    }
+
+    // ===== 4. TAMPILAN SOAL =====
+    function tampilkanSoal() {
+      const total = ujian.questions.length;
+      const q = ujian.questions[ujian.idx];
+      const dijawab = Object.keys(ujian.answers).length;
+      const opsi = opsiSoal(q);
+      const pilihan = ujian.answers[q.id];
+
+      let tombol;
+      if (q.tipe === "pernyataan") {
+        // Soal pernyataan: cukup tombol A / B / C / D
+        tombol = `<div class="opsi-abcd">${Object.keys(opsi).map(k =>
+          `<button class="opsi-btn ${pilihan === k ? "pilih" : ""}" onclick="jawab('${k}')"><span class="huruf">${k}</span></button>`
+        ).join("")}</div>`;
+      } else {
+        tombol = `<div class="opsi-list">${Object.keys(opsi).map(k =>
+          `<button class="opsi-btn ${pilihan === k ? "pilih" : ""}" onclick="jawab('${k}')">
+            <span class="huruf">${k}</span><span>${esc(opsi[k])}</span></button>`
+        ).join("")}</div>`;
+      }
+
+      app.innerHTML = `
+        <div class="card">
+          <div class="ujian-head">
+            <div><b>${esc(ujian.course.kode)}</b> ${esc(ujian.course.nama)}</div>
+            <div class="muted">Terjawab ${dijawab} / ${total}</div>
+          </div>
+          <div class="progress"><div style="width:${dijawab / total * 100}%"></div></div>
+          <div class="nomor-soal">Soal ${ujian.idx + 1} dari ${total}</div>
+          ${htmlIsiSoal(q)}
+          ${tombol}
+          <div class="nav-soal">
+            <button class="btn-light" onclick="pindah(-1)" ${ujian.idx === 0 ? "disabled" : ""}>← Sebelumnya</button>
+            ${ujian.idx === total - 1
+              ? `<button class="btn-success" onclick="selesaiUjian()">Selesai ✓</button>`
+              : `<button class="btn-primary" onclick="pindah(1)">Berikutnya →</button>`}
+          </div>
+        </div>
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <h3 style="margin:0">Nomor Soal</h3>
+            <div class="spacer"></div>
+            <button class="btn-success btn-sm" onclick="selesaiUjian()">Selesai & Lihat Hasil</button>
+          </div>
+          <div class="grid-nomor">${ujian.questions.map((s, i) =>
+            `<button class="${ujian.answers[s.id] ? "terjawab" : ""} ${i === ujian.idx ? "aktif" : ""}" onclick="lompat(${i})">${i + 1}</button>`
+          ).join("")}</div>
+        </div>`;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function jawab(huruf) {
+      const q = ujian.questions[ujian.idx];
+      ujian.answers[q.id] = huruf;
+      simpanUjian();
+      tampilkanSoal();
+    }
+    function pindah(arah) {
+      ujian.idx = Math.max(0, Math.min(ujian.questions.length - 1, ujian.idx + arah));
+      simpanUjian(); tampilkanSoal();
+    }
+    function lompat(i) { ujian.idx = i; simpanUjian(); tampilkanSoal(); }
+
+    // ===== 5. SELESAI & HASIL =====
+    async function selesaiUjian() {
+      const total = ujian.questions.length;
+      const kosong = total - Object.keys(ujian.answers).length;
+      const tanya = kosong > 0
+        ? `Masih ada ${kosong} soal yang belum dijawab. Yakin ingin menyelesaikan ujian?`
+        : "Yakin ingin menyelesaikan ujian?";
+      if (!confirm(tanya)) return;
+
+      app.innerHTML = `<div class="card muted">Menghitung hasil...</div>`;
+      const { data, error } = await sb.rpc("submit_exam", { p_attempt_id: ujian.attempt_id, p_answers: ujian.answers });
+      if (error) {
+        alert("Gagal mengirim jawaban: " + error.message + "\nCoba lagi.");
+        tampilkanSoal();
+        return;
+      }
+      hapusSimpanan();
+      tampilkanHasil(data);
+    }
+
+    function tampilkanHasil(h) {
+      const salah = h.dijawab - h.benar;
+      const kosong = h.total - h.dijawab;
+      const nilai = Math.round(h.benar / h.total * 10000) / 100;
+      const soalNilai = [30, 35, 40, 45, 50].includes(h.total) ? h.total : "";
+      app.innerHTML = `
+        <div class="card">
+          <h2>Hasil Ujian ${esc(ujian.course.kode)} ${esc(ujian.course.nama)}</h2>
+          <div class="hasil-besar">
+            <div class="muted">Jawaban benar</div>
+            <div class="angka">${h.benar} / ${h.total}</div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat"><div class="label">Benar</div><div class="value">${h.benar}</div></div>
+            <div class="stat"><div class="label">Salah</div><div class="value">${salah}</div></div>
+            <div class="stat"><div class="label">Tidak dijawab</div><div class="value">${kosong}</div></div>
+            <div class="stat"><div class="label">Nilai UAS</div><div class="value">${nilai}</div></div>
+          </div>
+          <div class="row">
+            ${soalNilai ? `<a class="btn btn-light" href="nilai.html?benar=${h.benar}&soal=${soalNilai}">Hitung Nilai Mata Kuliah →</a>` : ""}
+            <div class="spacer"></div>
+            <button class="btn-primary" onclick="beranda()">Kembali ke Beranda</button>
+          </div>
+        </div>`;
+      ujian = null;
+    }
+
+    // ===== 6. START =====
+    async function mulai() {
+      profil = await profilSaya();
+      if (!profil) return halamanLogin();
+
+      // Lanjutkan ujian yang belum selesai (misalnya setelah halaman ter-refresh)
+      const s = bacaSimpanan();
+      if (s && s.attempt_id) {
+        const { data } = await sb.rpc("resume_exam", { p_attempt_id: s.attempt_id });
+        if (data && data.questions) {
+          ujian = { attempt_id: s.attempt_id, course: s.course, questions: data.questions, answers: s.answers || {}, idx: s.idx || 0 };
+          return tampilkanSoal();
+        }
+        hapusSimpanan();
+      }
+      beranda();
+    }
+
+    if (cekConfig(app)) mulai();
+  </script>
+</body>
+</html>

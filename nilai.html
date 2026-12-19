@@ -136,6 +136,7 @@
     footer { text-align: center; color: #9ca3af; font-size: .8rem; margin-top: 30px; }
 
     @media (max-width: 700px) {
+      .nav a { font-size: .82rem; padding: 9px 6px; }
       .form-grid { grid-template-columns: 1fr 1fr; }
       .summary, .kategori { grid-template-columns: 1fr; }
     }
@@ -145,7 +146,8 @@
   <div class="wrap">
     <nav class="nav">
       <a href="index.html">Simulasi IPK</a>
-      <a href="nilai.html" class="active">Simulasi Nilai Mata Kuliah</a>
+      <a href="nilai.html" class="active">Simulasi Nilai</a>
+      <a href="ujian.html">Simulasi Ujian</a>
     </nav>
 
     <h1>Simulasi Nilai Mata Kuliah UT By FDP</h1>
@@ -390,6 +392,12 @@
 
     // Hitung ulang setiap kali isian berubah
     [elBenar, elSoal, elSkema, elTutorial].forEach(el => el.addEventListener("input", hitung));
+
+    // Isi otomatis dari hasil Simulasi Ujian (contoh: nilai.html?benar=40&soal=50)
+    const param = new URLSearchParams(location.search);
+    if (param.get("benar")) elBenar.value = parseInt(param.get("benar"), 10) || 0;
+    if (["30", "35", "40", "45", "50"].includes(param.get("soal"))) elSoal.value = param.get("soal");
+
     hitung();
   </script>
 </body>

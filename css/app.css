@@ -1,0 +1,146 @@
+/* Gaya bersama halaman Simulasi Ujian & Admin */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #f4f6fb;
+  color: #1f2937;
+  line-height: 1.5;
+}
+.wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+h1 { margin: 0 0 4px; font-size: 1.6rem; color: #1e3a8a; }
+.sub { margin: 0 0 24px; color: #6b7280; }
+code { background: #eef2ff; padding: 1px 5px; border-radius: 4px; }
+
+/* Menu */
+.nav { display: flex; gap: 6px; background: #e0e7ff; padding: 5px; border-radius: 12px; margin-bottom: 22px; }
+.nav a { flex: 1; text-align: center; padding: 10px 12px; border-radius: 9px; text-decoration: none; color: #3730a3; font-weight: 600; font-size: .95rem; }
+.nav a:hover { background: #c7d2fe; }
+.nav a.active { background: #1e3a8a; color: #fff; }
+
+.card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.card h2 { margin: 0 0 14px; font-size: 1.1rem; }
+.card h3 { margin: 0 0 10px; font-size: 1rem; color: #1e3a8a; }
+
+label { display: block; font-size: .8rem; color: #4b5563; margin-bottom: 4px; }
+input, select, textarea {
+  width: 100%; padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px;
+  font-size: .95rem; background: #fff; font-family: inherit;
+}
+textarea { resize: vertical; min-height: 80px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
+.field { margin-bottom: 12px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.spacer { flex: 1; }
+.muted { color: #6b7280; font-size: .88rem; }
+
+button, .btn {
+  padding: 10px 18px; border: none; border-radius: 8px; font-size: .95rem; cursor: pointer;
+  font-family: inherit; text-decoration: none; display: inline-block; text-align: center;
+}
+button:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: #2563eb; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+.btn-light { background: #e5e7eb; color: #111827; }
+.btn-light:hover:not(:disabled) { background: #d1d5db; }
+.btn-danger { background: #fee2e2; color: #b91c1c; }
+.btn-danger:hover:not(:disabled) { background: #fecaca; }
+.btn-success { background: #16a34a; color: #fff; }
+.btn-success:hover:not(:disabled) { background: #15803d; }
+.btn-sm { padding: 5px 10px; font-size: .82rem; }
+
+.pesan { display: none; padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: .9rem; }
+.pesan.error { background: #fef2f2; color: #991b1b; }
+.pesan.ok { background: #f0fdf4; color: #166534; }
+.pesan.info { background: #eff6ff; color: #1e40af; }
+
+/* Login */
+.login-box { max-width: 380px; margin: 30px auto; }
+
+/* Tabel */
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: 8px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+th { background: #f9fafb; font-weight: 600; color: #374151; }
+.badge { padding: 2px 8px; border-radius: 99px; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.b-admin { background: #ede9fe; color: #5b21b6; }
+.b-user { background: #e0f2fe; color: #075985; }
+.b-pg { background: #dcfce7; color: #166534; }
+.b-pernyataan { background: #fef3c7; color: #92400e; }
+.b-warn { background: #fee2e2; color: #991b1b; }
+
+/* Tab admin */
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 2px solid #e5e7eb; }
+.tabs button { background: none; border-radius: 8px 8px 0 0; color: #4b5563; font-weight: 600; padding: 10px 14px; }
+.tabs button.active { background: #1e3a8a; color: #fff; }
+
+/* Soal */
+.teks-soal { white-space: pre-wrap; font-size: 1.02rem; margin-bottom: 12px; }
+.gambar-soal { max-width: 100%; border: 1px solid #e5e7eb; border-radius: 8px; margin-bottom: 12px; }
+.daftar-pernyataan { margin: 0 0 12px; padding-left: 0; list-style: none; counter-reset: p; }
+.daftar-pernyataan li { counter-increment: p; margin-bottom: 4px; padding-left: 28px; position: relative; }
+.daftar-pernyataan li::before { content: counter(p) ")"; position: absolute; left: 4px; font-weight: 600; }
+.pilihlah { background: #f9fafb; border-radius: 8px; padding: 10px 12px; font-size: .9rem; margin-bottom: 14px; }
+
+/* Ujian */
+.ujian-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.progress { height: 8px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin-bottom: 16px; }
+.progress div { height: 100%; background: #2563eb; transition: width .2s; }
+.nomor-soal { font-weight: 700; color: #1e3a8a; margin-bottom: 8px; }
+.opsi-list { display: flex; flex-direction: column; gap: 8px; }
+.opsi-btn {
+  display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%;
+  background: #fff; border: 2px solid #e5e7eb; padding: 12px 14px; border-radius: 10px; color: #1f2937;
+}
+@media (hover: hover) { .opsi-btn:hover { border-color: #93c5fd; background: #f8fbff; } }
+.opsi-btn .huruf {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; background: #e5e7eb;
+  display: flex; align-items: center; justify-content: center; font-weight: 700;
+}
+.opsi-btn.pilih { border-color: #2563eb; background: #eff6ff; }
+.opsi-btn.pilih .huruf { background: #2563eb; color: #fff; }
+.opsi-abcd { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.opsi-abcd .opsi-btn { justify-content: center; align-items: center; padding: 14px; }
+.opsi-abcd .opsi-btn .huruf { width: 42px; height: 42px; font-size: 1.15rem; }
+.nav-soal { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }
+.grid-nomor { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+.grid-nomor button { padding: 8px 0; background: #f3f4f6; color: #374151; font-size: .85rem; border: 2px solid transparent; }
+.grid-nomor button.terjawab { background: #2563eb; color: #fff; }
+.grid-nomor button.aktif { border-color: #f59e0b; }
+
+/* Hasil */
+.hasil-besar { text-align: center; padding: 10px 0; }
+.hasil-besar .angka { font-size: 3.4rem; font-weight: 800; color: #1e3a8a; line-height: 1.1; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
+.stat { background: #eff6ff; border-radius: 10px; padding: 12px; text-align: center; }
+.stat .label { font-size: .8rem; color: #4b5563; }
+.stat .value { font-size: 1.5rem; font-weight: 700; color: #1e3a8a; }
+
+/* Daftar mata kuliah */
+.mk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mk-item { border: 2px solid #e5e7eb; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.mk-item .kode { font-size: .8rem; font-weight: 700; color: #6b7280; }
+.mk-item .nama { font-weight: 700; color: #111827; }
+
+/* Daftar soal admin */
+.soal-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.soal-item.bermasalah { border-color: #fca5a5; background: #fffafa; }
+.soal-item .opsi-ringkas { font-size: .86rem; color: #374151; margin-top: 6px; }
+.soal-item .opsi-ringkas .benar { color: #15803d; font-weight: 700; }
+
+/* Jendela edit */
+.modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, .5); display: none; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; z-index: 50; }
+.modal-bg.buka { display: flex; }
+.modal { background: #fff; border-radius: 14px; padding: 22px; width: 100%; max-width: 720px; }
+
+footer { text-align: center; color: #9ca3af; font-size: .8rem; margin-top: 30px; }
+
+@media (max-width: 700px) {
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .grid-nomor { grid-template-columns: repeat(5, 1fr); }
+  .opsi-abcd { grid-template-columns: repeat(2, 1fr); }
+  .nav a { font-size: .82rem; padding: 9px 6px; }
+}
