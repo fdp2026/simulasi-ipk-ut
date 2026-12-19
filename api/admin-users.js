@@ -39,7 +39,11 @@ module.exports = async function handler(req, res) {
     const user = await me.json();
 
     const prof = await panggil(`/rest/v1/profiles?id=eq.${user.id}&select=role`);
-    if (!prof.ok || !prof.data || !prof.data[0] || prof.data[0].role !== "admin") {
+    if (!prof.ok) {
+      const m = (prof.data && (prof.data.message || prof.data.msg)) || ("status " + prof.status);
+      return res.status(500).json({ error: "Server gagal membaca profil di database: " + m });
+    }
+    if (!prof.data || !prof.data[0] || prof.data[0].role !== "admin") {
       return res.status(403).json({ error: "Hanya admin yang boleh melakukan ini." });
     }
 
