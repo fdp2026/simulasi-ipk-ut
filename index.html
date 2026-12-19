@@ -106,6 +106,28 @@
     .empty { text-align: center; color: #9ca3af; padding: 30px 0; }
     footer { text-align: center; color: #9ca3af; font-size: .8rem; margin-top: 30px; }
 
+    /* Menu pilihan halaman */
+    .nav {
+      display: flex;
+      gap: 6px;
+      background: #e0e7ff;
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 22px;
+    }
+    .nav a {
+      flex: 1;
+      text-align: center;
+      padding: 10px 12px;
+      border-radius: 9px;
+      text-decoration: none;
+      color: #3730a3;
+      font-weight: 600;
+      font-size: .95rem;
+    }
+    .nav a:hover { background: #c7d2fe; }
+    .nav a.active { background: #1e3a8a; color: #fff; }
+
     @media (max-width: 700px) {
       .form-grid { grid-template-columns: 1fr 1fr; }
       .form-grid .full { grid-column: 1 / -1; }
@@ -115,8 +137,12 @@
 </head>
 <body>
   <div class="wrap">
+    <nav class="nav">
+      <a href="index.html" class="active">Simulasi IPK</a>
+      <a href="nilai.html">Simulasi Nilai Mata Kuliah</a>
+    </nav>
     <h1>Simulasi IPK UT By FDP</h1>
-    <p class="sub">Masukkan mata kuliah dan nilainya. IPK akan dihitung otomatis.</p>
+    <p class="sub">Masukkan mata kuliah dan nilainya. IPK akan dihitung otomatis. Simulasi IPK UT untuk prediksi mata kuliah apa yang harus diulang dan apakah sesuai target IPK-mu.</p>
 
     <!-- FORM INPUT -->
     <div class="card">
@@ -166,7 +192,7 @@
     <!-- DAFTAR PER SEMESTER -->
     <div id="daftar"></div>
 
-    <footer>Simulasi IPK UT untuk prediksi mata kuliah apa yang harus diulang dan apakah sesuai target IPK-mu</footer>
+    <footer>FDP © 2026</footer>
   </div>
 
   <script>

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulasi Nilai Mata Kuliah UT By FDP</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f4f6fb;
+      color: #1f2937;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; color: #1e3a8a; }
+    .sub { margin: 0 0 24px; color: #6b7280; }
+
+    /* Menu pilihan halaman */
+    .nav {
+      display: flex;
+      gap: 6px;
+      background: #e0e7ff;
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 22px;
+    }
+    .nav a {
+      flex: 1;
+      text-align: center;
+      padding: 10px 12px;
+      border-radius: 9px;
+      text-decoration: none;
+      color: #3730a3;
+      font-weight: 600;
+      font-size: .95rem;
+    }
+    .nav a:hover { background: #c7d2fe; }
+    .nav a.active { background: #1e3a8a; color: #fff; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    .card h2 { margin: 0 0 14px; font-size: 1.1rem; }
+
+    /* Form input */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    label { display: block; font-size: .8rem; color: #4b5563; margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: .95rem;
+      background: #f0fdf4;
+    }
+    input:disabled { background: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
+    input:focus, select:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
+    .hint { font-size: .75rem; color: #9ca3af; margin-top: 3px; }
+    .msg { color: #b91c1c; font-size: .9rem; margin-top: 10px; min-height: 1.2em; }
+
+    /* Hasil angka */
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .stat {
+      background: #eff6ff;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat .label { font-size: .85rem; color: #4b5563; }
+    .stat .value { font-size: 1.8rem; font-weight: 700; color: #1e3a8a; }
+    .stat .detail { font-size: .78rem; color: #6b7280; }
+    .stat.uas { background: #fef9c3; }
+    .stat.uas .value { color: #854d0e; }
+    .stat.akhir { background: #1e3a8a; }
+    .stat.akhir .label, .stat.akhir .detail { color: #c7d2fe; }
+    .stat.akhir .value { color: #fff; }
+
+    /* Nilai huruf per kategori */
+    .kategori {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .kat {
+      border: 2px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+    }
+    .kat .nama { font-weight: 600; color: #374151; }
+    .kat .huruf { font-size: 2.6rem; font-weight: 800; line-height: 1.2; margin: 6px 0; }
+    .predikat {
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 99px;
+      font-size: .8rem;
+      font-weight: 600;
+    }
+    .p-sangat-baik { background: #16a34a; color: #fff; }
+    .p-baik { background: #84cc16; color: #1a2e05; }
+    .p-cukup { background: #facc15; color: #422006; }
+    .p-kurang { background: #f97316; color: #fff; }
+    .p-tidak-lulus { background: #dc2626; color: #fff; }
+    .note {
+      margin-top: 14px;
+      font-size: .85rem;
+      color: #6b7280;
+      background: #f9fafb;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .warn { background: #fef2f2; color: #991b1b; }
+
+    /* Tabel konversi */
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { padding: 8px 6px; border: 1px solid #e5e7eb; text-align: center; white-space: nowrap; }
+    th { background: #fbbf24; color: #1f2937; }
+    td.head { background: #f9fafb; font-weight: 600; }
+    td.on { background: #dbeafe; font-weight: 700; color: #1e3a8a; }
+
+    footer { text-align: center; color: #9ca3af; font-size: .8rem; margin-top: 30px; }
+
+    @media (max-width: 700px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .summary, .kategori { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="nav">
+      <a href="index.html">Simulasi IPK</a>
+      <a href="nilai.html" class="active">Simulasi Nilai Mata Kuliah</a>
+    </nav>
+
+    <h1>Simulasi Nilai Mata Kuliah UT By FDP</h1>
+    <p class="sub">Masukkan hasil UAS dan nilai tutorial. Nilai akhir akan dihitung otomatis.</p>
+
+    <!-- FORM INPUT (warna hijau seperti di Excel) -->
+    <div class="card">
+      <h2>Data Nilai</h2>
+      <div class="form-grid">
+        <div>
+          <label for="benar">Jumlah Benar</label>
+          <input id="benar" type="number" min="0" placeholder="0">
+        </div>
+        <div>
+          <label for="soal">Total Soal</label>
+          <select id="soal">
+            <option>30</option>
+            <option>35</option>
+            <option>40</option>
+            <option>45</option>
+            <option selected>50</option>
+          </select>
+        </div>
+        <div>
+          <label for="skema">Skema</label>
+          <select id="skema">
+            <option value="TUTON">TUTON</option>
+            <option value="TMK">TMK</option>
+            <option value="TUWEB">TUWEB / TTM</option>
+            <option value="TIDAK">TIDAK TUTON</option>
+          </select>
+          <div class="hint" id="bobotInfo"></div>
+        </div>
+        <div>
+          <label for="tutorial" id="labelTutorial">Nilai TUTON</label>
+          <input id="tutorial" type="number" min="0" max="100" step="0.01" placeholder="0 - 100">
+        </div>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="note warn" id="catatanTidakTuton" style="display:none">
+        <b>Catatan:</b> Pada skema Tidak Tuton, nilai akhir dihitung murni 100% dari hasil UAS.
+        Menurut aturan UT, nilai mata kuliah kemungkinan <b>ditangguhkan</b> jika kamu tidak mengikuti tuton.
+        Pastikan cek ketentuan terbaru di laman resmi UT.
+      </div>
+    </div>
+
+    <!-- HASIL ANGKA -->
+    <div class="card">
+      <h2>Hasil Perhitungan</h2>
+      <div class="summary">
+        <div class="stat uas">
+          <div class="label">Nilai UAS</div>
+          <div class="value" id="nilaiUas">0</div>
+          <div class="detail" id="detailUas">&nbsp;</div>
+        </div>
+        <div class="stat">
+          <div class="label">Kontribusi</div>
+          <div class="value" id="kontribusi">0 + 0</div>
+          <div class="detail" id="detailKontribusi">&nbsp;</div>
+        </div>
+        <div class="stat akhir">
+          <div class="label">Nilai Akhir</div>
+          <div class="value" id="nilaiAkhir">0</div>
+          <div class="detail">UAS + Tutorial</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NILAI HURUF (warna merah di Excel) -->
+    <div class="card">
+      <h2>Nilai Mata Kuliah per Kategori</h2>
+      <div class="kategori" id="kategori"></div>
+      <div class="note" id="note">
+        Hanya pihak UT yang mengetahui kategori mata kuliah: Sulit, Sedang, atau Mudah.
+        Khusus Manajemen atau Akuntansi atau FEB, kemungkinan besar di Sulit atau Sedang.
+      </div>
+    </div>
+
+    <!-- TABEL KONVERSI -->
+    <div class="card">
+      <h2>Tabel Kategori Nilai</h2>
+      <div class="table-scroll">
+        <table id="tabel"></table>
+      </div>
+    </div>
+
+    <footer>FDP © 2026</footer>
+  </div>
+
+  <script>
+    // ===== 1. BOBOT PER SKEMA (sama dengan rumus Excel) =====
+    // TUTON: UAS 70% + Tuton 30%
+    // TMK  : UAS 80% + TMK 20%
+    // TUWEB: UAS 50% + Tuweb/TTM 50%
+    const BOBOT = {
+      TUTON: { uas: 0.7, tutorial: 0.3, nama: "TUTON" },
+      TMK:   { uas: 0.8, tutorial: 0.2, nama: "TMK" },
+      TUWEB: { uas: 0.5, tutorial: 0.5, nama: "TUWEB/TTM" },
+      TIDAK: { uas: 1,   tutorial: 0,   nama: "Tutorial" }   // tidak ikut tutorial: 100% UAS
+    };
+
+    // ===== 2. BATAS NILAI PER KATEGORI (dari tabel di Excel) =====
+    // Angka = nilai minimal untuk mendapat huruf tersebut.
+    const HURUF = ["A", "A-", "B", "B-", "C", "C-", "D", "E"];
+    const KATEGORI = {
+      Mudah:  [80, 75, 70, 60, 55, 50, 40, 0],
+      Sedang: [75, 70, 65, 55, 50, 45, 35, 0],
+      Sulit:  [70, 65, 60, 50, 45, 40, 30, 0]
+    };
+    const URUTAN_KATEGORI = ["Sulit", "Sedang", "Mudah"];
+
+    const PREDIKAT = {
+      "A": "Sangat Baik", "A-": "Sangat Baik",
+      "B": "Baik", "B-": "Baik",
+      "C": "Cukup", "C-": "Cukup",
+      "D": "Kurang", "E": "Tidak Lulus"
+    };
+    const BOBOT_HURUF = { "A": 4, "A-": 3.5, "B": 3, "B-": 2.5, "C": 2, "C-": 1.5, "D": 1, "E": 0 };
+
+    function nilaiHuruf(nilaiAkhir, kategori) {
+      const batas = KATEGORI[kategori];
+      for (let i = 0; i < HURUF.length; i++) {
+        if (nilaiAkhir >= batas[i]) return HURUF[i];
+      }
+      return "E";
+    }
+
+    function kelasPredikat(huruf) {
+      return "p-" + PREDIKAT[huruf].toLowerCase().replace(/ /g, "-");
+    }
+
+    function bulat(angka) {
+      return Math.round(angka * 100) / 100; // 2 angka di belakang koma
+    }
+
+    // ===== 3. AMBIL ELEMEN =====
+    const elBenar = document.getElementById("benar");
+    const elSoal = document.getElementById("soal");
+    const elSkema = document.getElementById("skema");
+    const elTutorial = document.getElementById("tutorial");
+
+    // ===== 4. HITUNG =====
+    function hitung() {
+      const msg = document.getElementById("msg");
+      const benar = parseFloat(elBenar.value) || 0;
+      const soal = parseInt(elSoal.value, 10);
+      const tutorial = elSkema.value === "TIDAK" ? 0 : (parseFloat(elTutorial.value) || 0);
+      const skema = BOBOT[elSkema.value];
+
+      // info skema
+      const tidakTuton = elSkema.value === "TIDAK";
+      elTutorial.disabled = tidakTuton;
+      elTutorial.placeholder = tidakTuton ? "Tidak dihitung" : "0 - 100";
+      if (tidakTuton) elTutorial.value = "";
+      document.getElementById("labelTutorial").textContent = "Nilai " + skema.nama;
+      document.getElementById("bobotInfo").textContent = tidakTuton
+        ? "UAS 100% (murni hasil ujian)"
+        : `UAS ${skema.uas * 100}% + ${skema.nama} ${skema.tutorial * 100}%`;
+      document.getElementById("catatanTidakTuton").style.display = tidakTuton ? "block" : "none";
+
+      // cek isian
+      if (benar > soal) {
+        msg.textContent = `Jumlah benar tidak boleh lebih dari total soal (${soal}).`;
+      } else if (tutorial > 100) {
+        msg.textContent = "Nilai tutorial maksimal 100.";
+      } else {
+        msg.textContent = "";
+      }
+
+      // Nilai UAS = (Jumlah Benar / Total Soal) x 100
+      const nilaiUas = Math.min(benar, soal) / soal * 100;
+      // Kontribusi masing-masing
+      const kontribusiUas = nilaiUas * skema.uas;
+      const kontribusiTutorial = Math.min(tutorial, 100) * skema.tutorial;
+      // Nilai Akhir = kontribusi UAS + kontribusi tutorial
+      const nilaiAkhir = kontribusiUas + kontribusiTutorial;
+
+      document.getElementById("nilaiUas").textContent = bulat(nilaiUas);
+      document.getElementById("detailUas").textContent = `${Math.min(benar, soal)} benar dari ${soal} soal`;
+      document.getElementById("kontribusi").textContent = `${bulat(kontribusiUas)} + ${bulat(kontribusiTutorial)}`;
+      document.getElementById("detailKontribusi").textContent = elSkema.value === "TIDAK"
+        ? "UAS × 1 (tanpa tutorial)"
+        : `UAS × ${skema.uas} + ${skema.nama} × ${skema.tutorial}`;
+      document.getElementById("nilaiAkhir").textContent = bulat(nilaiAkhir);
+
+      // Nilai huruf untuk tiap kategori
+      let html = "";
+      const hurufAktif = {};
+      URUTAN_KATEGORI.forEach(kat => {
+        const h = nilaiHuruf(nilaiAkhir, kat);
+        hurufAktif[kat] = h;
+        html += `
+          <div class="kat">
+            <div class="nama">${kat}</div>
+            <div class="huruf">${h}</div>
+            <span class="predikat ${kelasPredikat(h)}">${PREDIKAT[h]}</span>
+            <div class="hint">Bobot ${BOBOT_HURUF[h]}</div>
+          </div>`;
+      });
+      document.getElementById("kategori").innerHTML = html;
+
+      // Peringatan bila benar UAS kurang dari 30%
+      const note = document.getElementById("note");
+      if (benar > 0 && nilaiUas < 30) {
+        note.className = "note warn";
+        note.innerHTML = "Perhatian: jawaban benar UAS kurang dari 30%. Menurut ketentuan UT, " +
+          "nilai tutorial/TMK biasanya hanya ikut dihitung jika benar UAS minimal 30%.";
+      } else {
+        note.className = "note";
+        note.innerHTML = "Hanya pihak UT yang mengetahui kategori mata kuliah: Sulit, Sedang, atau Mudah. " +
+          "Khusus Manajemen atau Akuntansi atau FEB, kemungkinan besar di Sulit atau Sedang.";
+      }
+
+      buatTabel(hurufAktif);
+    }
+
+    // ===== 5. TABEL KONVERSI (huruf yang didapat diberi warna) =====
+    function buatTabel(hurufAktif) {
+      let html = "<tr><th>Kategori</th>";
+      HURUF.forEach(h => html += `<th>${h}<br><small>${BOBOT_HURUF[h]}</small></th>`);
+      html += "</tr>";
+
+      ["Mudah", "Sedang", "Sulit"].forEach(kat => {
+        const batas = KATEGORI[kat];
+        html += `<tr><td class="head">${kat}</td>`;
+        HURUF.forEach((h, i) => {
+          const atas = i === 0 ? 100 : batas[i - 1];
+          const on = hurufAktif && hurufAktif[kat] === h ? "on" : "";
+          html += `<td class="${on}">${batas[i]} - ${atas}</td>`;
+        });
+        html += "</tr>";
+      });
+
+      html += `<tr><td class="head">Predikat</td>
+        <td colspan="2"><span class="predikat p-sangat-baik">Sangat Baik</span></td>
+        <td colspan="2"><span class="predikat p-baik">Baik</span></td>
+        <td colspan="2"><span class="predikat p-cukup">Cukup</span></td>
+        <td><span class="predikat p-kurang">Kurang</span></td>
+        <td><span class="predikat p-tidak-lulus">Tidak Lulus</span></td></tr>`;
+      document.getElementById("tabel").innerHTML = html;
+    }
+
+    // Hitung ulang setiap kali isian berubah
+    [elBenar, elSoal, elSkema, elTutorial].forEach(el => el.addEventListener("input", hitung));
+    hitung();
+  </script>
+</body>
+</html>
